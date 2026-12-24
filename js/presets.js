@@ -1,7 +1,7 @@
 // 프리셋: 화면을 지우고 여러 반응을 한눈에 볼 수 있는 장면을 만든다(400×300 격자 기준).
 import {
-  SAND, WATER, STONE, WOOD, FIRE, ICE, LAVA, TNT, WIRE, BATT, OIL, GUNP, ACID,
-  PLNT, GLAS, METL, ASH, LN2, CO2, NA, SEED, THRM, ELEMENT_BY_ID,
+  EMPTY, SAND, WATER, STONE, WOOD, FIRE, ICE, LAVA, TNT, WIRE, BATT, OIL, GUNP, ACID,
+  PLNT, GLAS, METL, ASH, LN2, CO2, NA, SEED, THRM, URAN, AMBIENT_TEMP, ELEMENT_BY_ID,
 } from './elements.js';
 import { wakeAll } from './chunks.js';
 
@@ -153,6 +153,37 @@ function liquidNitrogen(world) {
   rect(world, 250, 190, 340, 215, LN2);
 }
 
+function nuclearShelter(world) {
+  floor(world);
+  rect(world, 0, 215, 400, 285, SAND);
+  // 바깥: 철탑 위의 임계량을 넘는 우라늄 덩어리(중성자를 쏘면 공중에서 터진다), 나무 집, 숲
+  rect(world, 30, 140, 56, 166, URAN);
+  rect(world, 36, 166, 39, 215, METL);
+  rect(world, 47, 166, 50, 215, METL);
+  for (let y = 172; y < 215; y += 10) rect(world, 39, y, 47, y + 2, METL);
+  rect(world, 95, 183, 135, 186, WOOD);
+  rect(world, 95, 186, 98, 215, WOOD);
+  rect(world, 132, 186, 135, 215, WOOD);
+  rect(world, 98, 193, 132, 199, GLAS);
+  for (let x = 160; x < 260; x += 22) {
+    rect(world, x, 192, x + 3, 215, WOOD);
+    rect(world, x - 9, 174, x + 12, 192, PLNT, { life: 160 });
+  }
+  // 땅속 대피소: 콘크리트(돌) 벽 안에 강철판, 두꺼운 흙이 위를 덮어 섬광과 열을 막는다
+  rect(world, 280, 238, 392, 285, STONE);
+  rect(world, 286, 244, 386, 279, METL);
+  clearRect(world, 288, 246, 384, 277);        // 안은 빈 공기
+  rect(world, 300, 270, 325, 277, SAND);       // 화분 흙과 물, 작은 식물
+  rect(world, 305, 268, 320, 270, WATER);
+  rect(world, 311, 256, 314, 268, PLNT, { life: 200 });
+  cup(world, 350, 262, 370, 277, GLAS, 2);     // 물 한 컵
+  rect(world, 352, 266, 368, 275, WATER);
+}
+
+function clearRect(world, x0, y0, x1, y1) {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) world.set(y * world.w + x, EMPTY, 0, AMBIENT_TEMP);
+}
+
 export const PRESETS = [
   { name: '화산과 바다', build: volcano },
   { name: '나트륨과 물', build: sodiumWater },
@@ -165,6 +196,7 @@ export const PRESETS = [
   { name: '폭발 연쇄', build: chainExplosion },
   { name: '기름 화재', build: oilFire },
   { name: '액체질소', build: liquidNitrogen },
+  { name: '핵대피소', build: nuclearShelter },
 ];
 
 /** 화면을 지우고 프리셋 장면을 만든다. */

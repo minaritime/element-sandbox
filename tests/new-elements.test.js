@@ -143,3 +143,39 @@ test('모든 프리셋이 만들어지고 돌아간다', () => {
   }
   assert.equal(applyPreset(new World(E.GRID_W, E.GRID_H), 99), false);
 });
+
+test('임계량보다 작은 우라늄은 중성자를 맞아도 뜨거워지기만 한다', () => {
+  const w = mk();
+  fill(w, 18, 25, 21, 28, E.URAN);           // 16칸
+  for (let y = 22; y < 25; y++) for (let x = 15; x < 25; x++) put(w, x, y, E.NEUT, 90);
+  let flashed = false, hot = 0;
+  for (let k = 0; k < 40; k++) {
+    step(w);
+    if (w.flash > 0) flashed = true;
+    w.g.forEach((c, i) => { if (c === E.URAN) hot = Math.max(hot, w.temp[i]); });
+  }
+  assert.equal(flashed, false);
+  assert.equal(count(w, E.URAN), 16);
+  assert.ok(hot > 100, `가장 뜨거운 우라늄 ${hot}`);
+});
+
+test('핵대피소: 우라늄이 터져도 땅속 대피소 안은 시원하고 식물이 산다', () => {
+  const k = PRESETS.findIndex((p) => p.name === '핵대피소');
+  const w = new World(E.GRID_W, E.GRID_H);
+  applyPreset(w, k);
+  for (let y = 140; y < 150; y++) for (let x = 58; x < 64; x++) put(w, x, y, E.NEUT, 90);
+  let flashed = false;
+  for (let t = 0; t < 600; t++) { step(w); if (w.flash > 0) flashed = true; }
+  assert.ok(flashed);
+  assert.equal(count(w, E.URAN), 0);
+  let maxT = -Infinity, plants = 0, outsidePlants = 0;
+  for (let i = 0; i < w.g.length; i++) {
+    const x = i % w.w, y = (i / w.w) | 0;
+    const inShelter = x >= 288 && x < 384 && y >= 246 && y < 277;
+    if (inShelter) { maxT = Math.max(maxT, w.temp[i]); if (w.g[i] === E.PLNT) plants++; }
+    else if (w.g[i] === E.PLNT) outsidePlants++;
+  }
+  assert.ok(maxT < 40, `대피소 안 최고 ${maxT}`);
+  assert.ok(plants > 0);
+  assert.ok(outsidePlants < 200, `바깥에 남은 식물 ${outsidePlants}`);
+});

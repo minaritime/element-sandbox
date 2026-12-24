@@ -3,6 +3,7 @@ import {
   COLOR_R, COLOR_G, COLOR_B, EMPTY, WATER, BATT, BATTERY_CHARGE,
   VIEW_PRESSURE, VIEW_TEMP, VIEW_LIFE,
 } from './elements.js';
+import { FLASH_TICKS } from './nuclear.js';
 
 const BRINE = [170, 200, 210];
 const GLOW = [255, 230, 170];
@@ -67,4 +68,15 @@ export function renderWorld(world, px, viewMode) {
   else if (viewMode === VIEW_TEMP) renderTemp(world, px);
   else if (viewMode === VIEW_LIFE) renderLife(world, px);
   else renderNormal(world, px);
+  if (world.flash > 0) applyFlash(px, world.flash / FLASH_TICKS);
+}
+
+/** 핵폭발 섬광: 화면 전체를 흰색 쪽으로 섞는다(a = 0~1). */
+function applyFlash(px, a) {
+  const k = a * a;
+  for (let i = 0; i < px.length; i++) {
+    const c = px[i];
+    const r = c & 255, g = (c >>> 8) & 255, b = (c >>> 16) & 255;
+    px[i] = pack(r + (255 - r) * k, g + (255 - g) * k, b + (240 - b) * k);
+  }
 }

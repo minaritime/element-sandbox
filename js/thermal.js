@@ -58,6 +58,15 @@ export function conduct(world, box, Tn) {
 
 const isEmitterMat = (v) => !isAir(v);
 
+/** 공기(빈칸·기체)에 닿은 겉면인가. 복사는 겉면에서만 나가고 겉면에만 닿는다
+ *  (흙·돌 속은 전도로만 데워진다: 땅속 대피소가 섬광과 불길을 견딘다). */
+function isSurface(world, x, y) {
+  const { w, h, g } = world;
+  const i = y * w + x;
+  return (x > 0 && isAir(g[i - 1])) || (x < w - 1 && isAir(g[i + 1]))
+    || (y > 0 && isAir(g[i - w])) || (y < h - 1 && isAir(g[i + w]));
+}
+
 /** 뜨거운 고체·액체가 공기 틈 너머 주변을 데운다. 준 열만큼 복사원에서 뺀다.
  *  scale틱 몫을 한 번에 계산한다(RADIATE_EVERY틱마다 한 번). */
 export function radiate(world, box, Tn, scale = 1) {
@@ -66,7 +75,7 @@ export function radiate(world, box, Tn, scale = 1) {
   for (let y = box.y0; y < box.y1; y++) {
     for (let x = box.x0; x < box.x1; x++) {
       const i = y * w + x;
-      if (temp[i] > RADIANT_T0 && isEmitterMat(g[i])) {
+      if (temp[i] > RADIANT_T0 && isEmitterMat(g[i]) && isSurface(world, x, y)) {
         if (y < ey0) ey0 = y;
         ey1 = y;
         if (x < ex0) ex0 = x;
@@ -87,7 +96,7 @@ export function radiate(world, box, Tn, scale = 1) {
     rowHas[y] = 0;
     for (let x = 0; x < bw; x++) {
       const i = (y + y0) * w + x + x0, k = y * bw + x;
-      const on = temp[i] > RADIANT_T0 && isEmitterMat(g[i]);
+      const on = temp[i] > RADIANT_T0 && isEmitterMat(g[i]) && isSurface(world, x + x0, y + y0);
       exc[k] = on ? temp[i] - RADIANT_T0 : 0;
       et[k] = on ? temp[i] : 0;
       if (on) { excTot += exc[k]; rowHas[y] = 1; }
@@ -103,7 +112,8 @@ export function radiate(world, box, Tn, scale = 1) {
     for (let x = 0; x < bw; x++) {
       const i = (y + y0) * w + x + x0, k = y * bw + x;
       const v = g[i];
-      if (isAir(v)) { ws[k] = 0; continue; } // 공기·기체는 복사를 거의 흡수하지 않음
+      // 공기·기체는 복사를 거의 흡수하지 않고, 공기에 안 닿은 속은 복사를 못 받는다
+      if (isAir(v) || ws[k] === 0 || !isSurface(world, x + x0, y + y0)) { ws[k] = 0; continue; }
       const C = CAP[v];
       let gain = Math.min(ws[k] * RADIANT_RATE * scale / C, RADIANT_MAX_GAIN * scale);
       gain = Math.min(gain, Math.max(em[k] - temp[i], 0));

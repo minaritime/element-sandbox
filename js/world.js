@@ -18,6 +18,7 @@ export class World {
     this.pressure = new Float32Array(n);
     this.pressureNext = new Float32Array(n);
     this.hasPressure = false;
+    this.flash = 0; // 핵폭발 섬광이 남은 틱
     this.vy = new Float32Array(n);
     this.fallingCol = new Uint8Array(n);   // 이번 틱 공중에서 떨어지는 가루 기둥
     this.sparkOrigin = new Uint8Array(n);  // 스파크가 덮은 원래 도체
@@ -42,6 +43,7 @@ export class World {
     this.temp.fill(AMBIENT_TEMP);
     this.pressure.fill(0);
     this.hasPressure = false;
+    this.flash = 0; // 핵폭발 섬광이 남은 틱
     this.vy.fill(0);
     this.sparkOrigin.fill(0);
     this.sparkSalt.fill(0);

@@ -70,7 +70,7 @@ export const EMPTY = 0, SAND = 1, WATER = 2, STONE = 3, WOOD = 4, FIRE = 5,
   SPRK = 13, BATT = 14, OIL = 15, COAL = 16, GUNP = 17, ACID = 18, PLNT = 19,
   GLAS = 20, SALT = 21, METL = 22, ASH = 23, HYDR = 24,
   SNOW = 25, LN2 = 26, NITR = 27, CO2 = 28, NA = 29, CEMT = 30, SEED = 31, RUST = 32,
-  THRM = 33, MOLT = 34;
+  THRM = 33, MOLT = 34, URAN = 35, NEUT = 36;
 
 export const VIEW_NORMAL = 0, VIEW_PRESSURE = 1, VIEW_TEMP = 2, VIEW_LIFE = 3;
 export const VIEW_NAMES = ['일반', '압력', '온도', '수명'];
@@ -122,6 +122,8 @@ export const ELEMENTS = [
   E(RUST, '녹', [150, 72, 38], 'u', 'powder', { density: 300, cond: 10, cap: 0.7 }),
   E(THRM, '테르밋', [125, 70, 72], 'j', 'powder', { density: 300, cond: 10, cap: 0.8 }),
   E(MOLT, '녹은 금속', [255, 175, 70], 'y', 'liquid', { density: 700, temp: 1600, cond: 60, cap: 3.0 }),
+  E(URAN, '우라늄', [96, 128, 72], ',', 'solid', { density: 1905, cond: 27, cap: 2.3 }),
+  E(NEUT, '중성자', [190, 255, 225], '.', 'energy', { density: 0, life: 90, cond: 1, cap: 0.3 }),
 ];
 
 export const ELEMENT_BY_ID = new Map(ELEMENTS.map((e) => [e.eid, e]));
@@ -153,4 +155,10 @@ export const IS_HOT_LIQUID = new Uint8Array(256);
 IS_HOT_LIQUID[LAVA] = 1; IS_HOT_LIQUID[MOLT] = 1;
 
 // 빈칸이거나 기체 (낙하물이 지나갈 수 있는 매질)
+// 핵분열: 우라늄 덩어리에 중성자가 닿으면 임계량 이상일 때 연쇄 반응으로 폭발한다
+export const CRITICAL_MASS = 150;      // 이어진 우라늄 칸 수
+export const NUKE_RADIUS_BASE = 20;    // 폭발 반지름 = 기본 + 칸 수의 제곱근 × 배율
+export const NUKE_RADIUS_PER_ROOT = 2.2;
+export const NUKE_RADIUS_MAX = 95;
+
 export const isAir = (v) => v === EMPTY || IS_GAS[v] === 1;
