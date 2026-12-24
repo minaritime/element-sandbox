@@ -1,0 +1,334 @@
+// 열: 전도 + 복사(에너지 보존) + 환경 회귀, 상변화, 압력 확산, 염분 대류·확산.
+import {
+  EMPTY, SAND, WATER, STONE, WOOD, FIRE, STEAM, ICE, LAVA, WIRE, OIL, COAL, PLNT,
+  GLAS, SALT, METL, COND, CAP, IGNITE, isAir,
+  AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
+  RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
+  LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
+  PRESSURE_DIFFUSION, PRESSURE_DECAY, SALT_CONVECT, SALT_DIFFUSE,
+} from './elements.js';
+
+const scratch = new Map();
+/** 크기별로 다시 쓰는 임시 배열(매 틱 새로 만들지 않게). */
+function buf(name, n, Type = Float32Array) {
+  let a = scratch.get(name);
+  if (!a || a.length < n) { a = new Type(n); scratch.set(name, a); }
+  return a;
+}
+
+// ── 열전도 + 복사 ────────────────────────────────────────────────────
+function activeBox(world) {
+  const { w, h, temp } = world;
+  let y0 = h, y1 = -1, x0 = w, x1 = -1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const d = temp[row + x] - AMBIENT_TEMP;
+      if (d > 0.5 || d < -0.5) {
+        if (y < y0) y0 = y;
+        y1 = y;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+      }
+    }
+  }
+  if (y1 < 0) return null;
+  const m = RADIANT_RADIUS + 1;
+  return { y0: Math.max(0, y0 - m), y1: Math.min(h, y1 + m + 1), x0: Math.max(0, x0 - m), x1: Math.min(w, x1 + m + 1) };
+}
+
+function conduct(world, box, Tn) {
+  const { w, g, temp } = world;
+  const { y0, y1, x0, x1 } = box;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = y * w + x;
+      const T = temp[i], K = COND[g[i]];
+      let f = 0;
+      if (y > y0) f += (temp[i - w] - T) * Math.min(K, COND[g[i - w]]);
+      if (y < y1 - 1) f += (temp[i + w] - T) * Math.min(K, COND[g[i + w]]);
+      if (x > x0) f += (temp[i - 1] - T) * Math.min(K, COND[g[i - 1]]);
+      if (x < x1 - 1) f += (temp[i + 1] - T) * Math.min(K, COND[g[i + 1]]);
+      Tn[i] = T + (f * HEAT_RATE) / CAP[g[i]];
+    }
+  }
+}
+
+const isEmitterMat = (v) => !isAir(v);
+
+/** 뜨거운 고체·액체가 공기 틈 너머 주변을 데운다. 준 열만큼 복사원에서 뺀다. */
+function radiate(world, box, Tn) {
+  const { w, g, temp } = world;
+  let ey0 = box.y1, ey1 = -1, ex0 = box.x1, ex1 = -1;
+  for (let y = box.y0; y < box.y1; y++) {
+    for (let x = box.x0; x < box.x1; x++) {
+      const i = y * w + x;
+      if (temp[i] > RADIANT_T0 && isEmitterMat(g[i])) {
+        if (y < ey0) ey0 = y;
+        ey1 = y;
+        if (x < ex0) ex0 = x;
+        if (x > ex1) ex1 = x;
+      }
+    }
+  }
+  if (ey1 < 0) return;
+  const R = RADIANT_RADIUS;
+  const y0 = Math.max(box.y0, ey0 - R), y1 = Math.min(box.y1, ey1 + R + 1);
+  const x0 = Math.max(box.x0, ex0 - R), x1 = Math.min(box.x1, ex1 + R + 1);
+  const bw = x1 - x0, bh = y1 - y0, n = bw * bh;
+  const exc = buf('exc', n), et = buf('et', n);
+  const hs = buf('hs', n), hm = buf('hm', n), ws = buf('ws', n), em = buf('em', n);
+  let excTot = 0;
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const i = (y + y0) * w + x + x0, k = y * bw + x;
+      const on = temp[i] > RADIANT_T0 && isEmitterMat(g[i]);
+      exc[k] = on ? temp[i] - RADIANT_T0 : 0;
+      et[k] = on ? temp[i] : 0;
+      excTot += exc[k];
+    }
+  }
+  // 거리 가중 흐림(1/(1+거리))과 반경 안 최고 온도: 가로 → 세로
+  for (let y = 0; y < bh; y++) {
+    const row = y * bw;
+    for (let x = 0; x < bw; x++) {
+      let s = exc[row + x], m = et[row + x];
+      for (let d = 1; d <= R; d++) {
+        const wi = 1 / (1 + d);
+        if (x - d >= 0) { s += exc[row + x - d] * wi; if (et[row + x - d] > m) m = et[row + x - d]; }
+        if (x + d < bw) { s += exc[row + x + d] * wi; if (et[row + x + d] > m) m = et[row + x + d]; }
+      }
+      hs[row + x] = s; hm[row + x] = m;
+    }
+  }
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const k = y * bw + x;
+      let s = hs[k], m = hm[k];
+      for (let d = 1; d <= R; d++) {
+        const wi = 1 / (1 + d);
+        if (y - d >= 0) { const q = k - d * bw; s += hs[q] * wi; if (hm[q] > m) m = hm[q]; }
+        if (y + d < bh) { const q = k + d * bw; s += hs[q] * wi; if (hm[q] > m) m = hm[q]; }
+      }
+      ws[k] = s; em[k] = m;
+    }
+  }
+  let given = 0;
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const i = (y + y0) * w + x + x0, k = y * bw + x;
+      const v = g[i];
+      if (isAir(v)) { ws[k] = 0; continue; } // 공기·기체는 복사를 거의 흡수하지 않음
+      const C = CAP[v];
+      let gain = Math.min(ws[k] * RADIANT_RATE / C, RADIANT_MAX_GAIN);
+      gain = Math.min(gain, Math.max(em[k] - temp[i], 0));
+      ws[k] = gain;
+      given += gain * C;
+    }
+  }
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      const i = (y + y0) * w + x + x0, k = y * bw + x;
+      const C = CAP[g[i]];
+      if (given > 0 && excTot > 0) Tn[i] -= (exc[k] / excTot) * given / C;
+      Tn[i] += ws[k];
+    }
+  }
+}
+
+export function diffuseTemp(world) {
+  const box = activeBox(world);
+  // 상자 밖은 실온(±0.5)이므로 최고·최저 온도는 상자 안에서만 구하면 된다
+  world.tmax = AMBIENT_TEMP + 0.5;
+  world.tmin = AMBIENT_TEMP - 0.5;
+  if (!box) return;
+  const { w, g, temp } = world;
+  const Tn = buf('Tn', temp.length);
+  conduct(world, box, Tn);
+  radiate(world, box, Tn);
+  for (let y = box.y0; y < box.y1; y++) {
+    for (let x = box.x0; x < box.x1; x++) {
+      const i = y * w + x;
+      let t = Tn[i];
+      // 용암은 스스로 식지 않는다(물·얼음·찬 물체 같은 외부 냉각원으로만)
+      if (g[i] !== LAVA) t += (AMBIENT_TEMP - t) * (AMBIENT_LOSS / CAP[g[i]]);
+      t = t < TEMP_MIN ? TEMP_MIN : t > TEMP_MAX ? TEMP_MAX : t;
+      temp[i] = t;
+      if (t > world.tmax) world.tmax = t;
+      if (t < world.tmin) world.tmin = t;
+    }
+  }
+}
+
+// ── 상변화 ────────────────────────────────────────────────────────────
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+function touches(world, i, pred) {
+  const { w, h, g } = world;
+  const x = i % w, y = (i / w) | 0;
+  return (y > 0 && pred(g[i - w])) || (y < h - 1 && pred(g[i + w]))
+    || (x > 0 && pred(g[i - 1])) || (x < w - 1 && pred(g[i + 1]));
+}
+
+const isCrustSeed = (v) => v === STONE || v === GLAS || isAir(v);
+const isWetter = (v) => v === WATER || v === ICE;
+
+function onBorder(world, i) {
+  const { w, h } = world;
+  const x = i % w, y = (i / w) | 0;
+  return x === 0 || y === 0 || x === w - 1 || y === h - 1;
+}
+
+/** 한 칸의 상변화. 용암 응고는 모아 두었다가 한꺼번에(크러스트가 한 틱에 한 겹씩). */
+function transitionOne(world, i, canIgnite, crust) {
+  const { g, life, temp } = world;
+  const t = temp[i];
+  switch (g[i]) {
+    case WATER:
+      if (t >= 100) {
+        if (Math.random() < clamp01((t - 100) / 200)) { g[i] = STEAM; life[i] = 200; temp[i] = 100; }
+      } else if (t < 0) {
+        const freezePt = -(life[i] / 255) * 21; // 소금물은 어는점이 내려감
+        const p = clamp01((freezePt - t) / 10);
+        if (Math.random() < p * p) { g[i] = ICE; life[i] = 0; temp[i] = Math.max(t, -1); }
+      }
+      return;
+    case STEAM:
+      if (t < 80) {
+        const p = clamp01((80 - t) / 50);
+        if (Math.random() < p * p) { g[i] = WATER; life[i] = 0; temp[i] = Math.min(t, 79); }
+      }
+      return;
+    case ICE:
+      if (t > 0) {
+        const p = clamp01(t / 10);
+        if (Math.random() < p * p) { g[i] = WATER; life[i] = 0; temp[i] = Math.min(t, 1); }
+      }
+      return;
+    case LAVA:
+      if (t <= 700 && (onBorder(world, i) || touches(world, i, isCrustSeed))
+        && Math.random() < LAVA_SOLIDIFY_PROB) crust.push(i);
+      return;
+    case STONE:
+      if (t >= STONE_MELT_TEMP && Math.random() < STONE_MELT_PROB) { g[i] = LAVA; life[i] = 0; }
+      return;
+    case SALT:
+      if (t >= 801) { g[i] = EMPTY; life[i] = 0; } // 녹아 사라짐
+      return;
+    case SAND:
+      if (t >= 1500) { g[i] = LAVA; life[i] = 0; } else if (t >= 900) { g[i] = GLAS; life[i] = 0; }
+      return;
+    case GLAS:
+    case METL:
+      if (t >= 1500) { g[i] = LAVA; life[i] = 0; }
+      return;
+    case WIRE:
+      if (t >= COPPER_MELT_TEMP) { g[i] = LAVA; life[i] = 0; }
+      return;
+    case WOOD: case PLNT: case OIL: case COAL:
+      // 자연발화: 발화점을 넘으면 불꽃 없이도 탄다. 젖은 것은 안 탐.
+      if (canIgnite && t >= IGNITE[g[i]] && !touches(world, i, isWetter)) { g[i] = FIRE; life[i] = 100; }
+      return;
+    default:
+  }
+}
+
+export function phaseTransitions(world) {
+  const { g, temp } = world;
+  const n = g.length;
+  const { tmax, tmin } = world; // diffuseTemp가 구해 둠
+  const c = world.counts;
+  if (tmax <= 80 && tmin >= 0.5 && c[ICE] === 0 && c[LAVA] === 0 && c[STEAM] === 0) return;
+  const crust = [];
+  const canIgnite = tmax >= 210;
+  // 빈 행에는 바뀔 것이 없다(틱 중에 새로 채워진 아래 행 몇 줄까지 넉넉히 본다)
+  const i0 = Math.max(0, world.rowMin - 2) * world.w;
+  const i1 = Math.min(n, (world.rowMax + 8) * world.w);
+  for (let i = i0; i < i1; i++) transitionOne(world, i, canIgnite, crust);
+  for (const i of crust) { g[i] = STONE; world.life[i] = 0; }
+  // 불은 연소열로 800°C 이상 유지, 얼음은 냉원으로 남아 옆 물을 천천히 얼린다
+  for (let i = i0; i < i1; i++) {
+    const v = g[i];
+    if (v === FIRE) { if (temp[i] < 800) temp[i] = 800; }
+    else if (v === ICE) { if (temp[i] > ICE_COLD) temp[i] = ICE_COLD; }
+  }
+  if (c[ICE] === 0) return;
+  for (let i = i0; i < i1; i++) {
+    if (g[i] === WATER && touches(world, i, (v) => v === ICE)) temp[i] = Math.max(temp[i] - 2, ICE_COLD);
+  }
+}
+
+// ── 압력 ──────────────────────────────────────────────────────────────
+export function diffusePressure(world) {
+  if (!world.hasPressure) return;
+  const { w, h } = world;
+  const P = world.pressure, Pn = world.pressureNext;
+  let any = false;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let s = 0, c = 0;
+      if (y > 0) { s += P[i - w]; c++; }
+      if (y < h - 1) { s += P[i + w]; c++; }
+      if (x > 0) { s += P[i - 1]; c++; }
+      if (x < w - 1) { s += P[i + 1]; c++; }
+      let v = (P[i] * (1 - PRESSURE_DIFFUSION) + (s / c) * PRESSURE_DIFFUSION) * PRESSURE_DECAY;
+      if (v < 0.1 && v > -0.1) v = 0; else any = true;
+      Pn[i] = v;
+    }
+  }
+  world.pressure = Pn;
+  world.pressureNext = P;
+  world.hasPressure = any;
+}
+
+// ── 염분 ──────────────────────────────────────────────────────────────
+/** 짠물은 무거워 아래로 가라앉고(대류), 남은 농도차는 천천히 퍼진다(성층화). */
+export function diffuseSalinity(world) {
+  const { w, h, g, life } = world;
+  if (world.counts[WATER] === 0) return;
+  let r0 = h, r1 = -1;
+  const lo = Math.max(0, world.rowMin - 2) * w, hi = Math.min(h, world.rowMax + 8) * w;
+  for (let i = lo; i < hi; i++) {
+    if (g[i] === WATER && life[i] > 0) {
+      const y = (i / w) | 0;
+      if (y < r0) r0 = y;
+      r1 = y;
+    }
+  }
+  if (r1 < 0) return;
+  r0 = Math.max(0, r0 - 1);
+  r1 = Math.min(h, r1 + 2);
+  const n = (r1 - r0) * w;
+  const sal = buf('sal', n, Int32Array), d = buf('salD', n, Int32Array);
+  const base = r0 * w;
+  for (let k = 0; k < n; k++) sal[k] = g[base + k] === WATER ? life[base + k] : 0;
+  const isW = (k) => g[base + k] === WATER;
+  // ① 대류: 위가 더 짤 때만 차이의 절반을 아래로(소수부는 확률로 올림)
+  d.fill(0, 0, n);
+  for (let k = 0; k + w < n; k++) {
+    if (!isW(k) || !isW(k + w)) continue;
+    const cf = (sal[k] - sal[k + w]) * SALT_CONVECT;
+    if (cf <= 0) continue;
+    let conv = Math.floor(cf);
+    if (Math.random() < cf - conv) conv++;
+    d[k] -= conv; d[k + w] += conv;
+  }
+  for (let k = 0; k < n; k++) sal[k] = Math.min(255, Math.max(0, sal[k] + d[k]));
+  // ② 확산: 위아래·좌우 물끼리 농도차를 정수로 나눔(소금 총량 보존)
+  d.fill(0, 0, n);
+  for (let k = 0; k < n; k++) {
+    if (!isW(k)) continue;
+    if (k + w < n && isW(k + w)) {
+      const f = Math.trunc((sal[k] - sal[k + w]) * SALT_DIFFUSE);
+      d[k] -= f; d[k + w] += f;
+    }
+    if ((k % w) < w - 1 && isW(k + 1)) {
+      const f = Math.trunc((sal[k] - sal[k + 1]) * SALT_DIFFUSE);
+      d[k] -= f; d[k + 1] += f;
+    }
+  }
+  for (let k = 0; k < n; k++) {
+    if (isW(k)) life[base + k] = Math.min(255, Math.max(0, sal[k] + d[k]));
+  }
+}

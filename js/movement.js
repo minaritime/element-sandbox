@@ -1,0 +1,309 @@
+// 움직임: 속도(중력·부력·항력), 가루 낙하, 액체 흐름, 기체 상승.
+// 파이썬판의 Numba 함수(_grav_fall_njit, _flow_liquids_njit, _gas_rise_njit)와 같은 규칙.
+import {
+  EMPTY, SAND, WATER, STONE, OXYGEN, STEAM, ICE, LAVA, SMOKE, OIL, GUNP, ACID,
+  SALT, ASH, HYDR, DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir,
+  GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
+  LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
+} from './elements.js';
+
+const MAXV = Math.floor(MAX_VELOCITY);
+
+/** 아래쪽 행부터 훑으며 mask[원소]가 켜진 칸만 fn에 넘긴다.
+ *  행마다 좌우 방향을 무작위로 바꿔 한쪽 쏠림을 없앤다. */
+export function forEachBottomUp(world, mask, fn) {
+  const { w, h, g, stamp } = world;
+  const tick = world.tick;
+  for (let y = Math.min(h - 1, world.rowMax); y >= world.rowMin; y--) {
+    const ltr = Math.random() < 0.5;
+    const row = y * w;
+    for (let k = 0; k < w; k++) {
+      const x = ltr ? k : w - 1 - k;
+      const i = row + x;
+      if (mask[g[i]] === 0 || stamp[i] === tick) continue;
+      fn(i, x, y);
+    }
+  }
+}
+
+// ── 속도 ──────────────────────────────────────────────────────────────
+function mediumDensity(b) {
+  if (b === EMPTY || b === OXYGEN) return 0.5;
+  if (b === STEAM) return 0.6;
+  if (b === SMOKE) return 0.7;
+  if (b === HYDR) return 0.1;
+  return DENS[b];
+}
+
+const isMovable = (v) => IS_GRAV[v] === 1 || IS_LIQUID[v] === 1;
+
+/** 가동 입자의 vy에 중력·부력·항력을 적용하고, 공중 낙하 기둥을 표시한다. */
+export function updateVelocities(world) {
+  const { w, h, g, vy, fallingCol } = world;
+  const n = w * h;
+  // 아래 행부터: 공중 낙하 기둥(아래가 기체인 가루 + 그 위로 이어진 가루)을 표시하며 vy 갱신.
+  // 빈 행은 건너뛴다(빈칸의 vy는 옮길 때 이미 0, 낙하 표시는 막힌 칸에서만 읽음).
+  for (let y = world.rowMax; y >= world.rowMin; y--) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = row + x;
+      const v = g[i];
+      if (v === EMPTY) { fallingCol[i] = 0; continue; }
+      const b = i + w < n ? g[i + w] : STONE; // 바닥 경계는 고체
+      const falling = IS_GRAV[v] === 1 && i + w < n && (isAir(b) || fallingCol[i + w] === 1);
+      fallingCol[i] = falling ? 1 : 0;
+      if (!isMovable(v)) { vy[i] = 0; continue; }
+      const myD = DENS[v];
+      let med;
+      if (falling) med = 0.5;
+      else if (!(isAir(b) || IS_LIQUID[b])) med = myD; // 고체 위에 얹혀 쉼 → 부력 없음
+      else if (b === v && IS_LIQUID[v]) med = myD;      // 같은 액체 기둥
+      else med = mediumDensity(b);
+      const accel = GRAVITY * (myD - med) / Math.max(myD, 0.5);
+      let drag = AIR_DRAG;
+      if (b === WATER || v === WATER) drag = WATER_DRAG;
+      if (b === LAVA || b === ACID || v === LAVA || v === ACID) drag = DENSE_FLUID_DRAG;
+      if (IS_LIQUID[v]) drag = Math.min(drag, 0.85);
+      let nv = (vy[i] + accel) * drag;
+      if (nv > MAX_VELOCITY) nv = MAX_VELOCITY;
+      else if (nv < -MAX_VELOCITY) nv = -MAX_VELOCITY;
+      vy[i] = nv;
+    }
+  }
+}
+
+// ── 가루(모래·재·소금·화약·얼음) ─────────────────────────────────────
+/** 중력 원소 v가 매질 t로 들어갈 수 있는가. 기체는 모두 통과, 물은 모래·화약·소금만. */
+function gravCanSwap(v, t) {
+  if (IS_GAS[t]) return true;
+  if (t === WATER) return v === SAND || v === GUNP || v === SALT;
+  if (t === OIL) return v === SALT || v === GUNP;
+  return false;
+}
+
+/** 소금: 얼음 녹이기 → 정착했으면 물에 녹아들기. 처리가 끝났으면 true(이동 안 함). */
+function saltReact(world, i, x, y) {
+  const { w, h, g, life, temp } = world;
+  for (let k = 0; k < 4; k++) {
+    const nx = x + (k === 2 ? -1 : k === 3 ? 1 : 0);
+    const ny = y + (k === 0 ? -1 : k === 1 ? 1 : 0);
+    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+    const j = ny * w + nx;
+    if (g[j] === ICE && Math.random() < 0.25) {
+      g[j] = WATER; life[j] = 0;
+      if (temp[j] < 1) temp[j] = 1;
+      if (Math.random() < 0.5) { g[i] = EMPTY; life[i] = 0; return true; }
+    }
+  }
+  const below = y + 1 < h ? g[i + w] : STONE;
+  if (below === WATER || below === EMPTY) return false; // 아직 가라앉는 중
+  let pay = life[i];
+  let dissolved = false;
+  // 옆 → 아래 → 위 순으로 녹여 진한 소금물이 위로 뜨지 않게
+  const order = [[-1, 0], [1, 0], [0, 1], [0, -1]];
+  for (const [dx, dy] of order) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+    const j = ny * w + nx;
+    if (g[j] !== WATER) continue;
+    const cap = 255 - life[j];
+    if (cap <= 0) continue;
+    const give = Math.min(SALT_DISSOLVE, pay, cap);
+    life[j] += give;
+    pay -= give;
+    dissolved = true;
+    break;
+  }
+  if (pay <= 0) { g[i] = EMPTY; life[i] = 0; return true; }
+  life[i] = pay;
+  return dissolved;
+}
+
+function gravFallOne(world, i0, x0, y0) {
+  const { w, h, g, vy, fallingCol } = world;
+  const v = g[i0];
+  if (v === SALT && saltReact(world, i0, x0, y0)) return;
+  if (g[i0] !== v) return;
+  const floorFall = v !== ICE;   // 얼음만 부력으로 떠오를 수 있음
+  const densitySwap = v === ICE;
+  const myD = DENS[v];
+  const speed = vy[i0];
+  let dir = speed > 0 ? 1 : speed < 0 ? -1 : 0;
+  if (floorFall && dir <= 0) dir = 1;
+  if (dir === 0) return;
+  const a = Math.abs(speed);
+  let n;
+  if (a >= 1) n = Math.min(Math.floor(a), MAXV);
+  else if (a <= 0) n = 0;
+  else n = Math.random() < a ? 1 : 0;
+  if (floorFall && n < 1) n = 1;
+  if (n === 0) return;
+
+  let x = x0, y = y0, i = i0;
+  let steps = n;
+  while (steps > 0) {
+    const ny = y + dir;
+    if (ny < 0 || ny >= h) { vy[i] = 0; break; }
+    const j = ny * w + x;
+    const t = g[j];
+    if (t === EMPTY) {
+      let far = ny, k = 1;
+      while (k < steps) {
+        const ny2 = y + dir * (k + 1);
+        if (ny2 < 0 || ny2 >= h || g[ny2 * w + x] !== EMPTY) break;
+        far = ny2; k++;
+      }
+      const f = far * w + x;
+      world.mv(i, f);
+      y = far; i = f; steps -= k;
+      continue;
+    }
+    if (gravCanSwap(v, t)) {
+      world.sw(i, j);
+      y = ny; i = j;
+      if (IS_LIQUID[t]) vy[i] *= 0.55;
+      steps--;
+      continue;
+    }
+    if (densitySwap && IS_LIQUID[t]) {
+      const td = DENS[t];
+      if ((dir === 1 && myD > td) || (dir === -1 && myD < td)) {
+        world.sw(i, j); y = ny; i = j; steps--; continue;
+      }
+    }
+    if (dir !== 1) { vy[i] *= 0.4; break; }
+    const d = Math.random() < 0.5 ? 1 : -1;
+    let moved = false;
+    for (let s = 0; s < 2 && !moved; s++) {
+      const nx = x + (s === 0 ? d : -d);
+      if (nx < 0 || nx >= w) continue;
+      const k = ny * w + nx;
+      const t2 = g[k];
+      if (t2 === EMPTY) world.mv(i, k);
+      else if (gravCanSwap(v, t2)) { world.sw(i, k); if (IS_LIQUID[t2]) vy[k] *= 0.55; }
+      else if (densitySwap && IS_LIQUID[t2] && myD > DENS[t2]) world.sw(i, k);
+      else continue;
+      x = nx; y = ny; i = k; moved = true;
+    }
+    if (!moved) {
+      if (!fallingCol[ny * w + x]) vy[i] *= 0.4; // 정착물에 부딪힐 때만 감속
+      break;
+    }
+    steps--;
+  }
+}
+
+export function gravPhase(world) {
+  world.tick++;
+  forEachBottomUp(world, IS_GRAV, (i, x, y) => gravFallOne(world, i, x, y));
+}
+
+// ── 액체 ──────────────────────────────────────────────────────────────
+/** 액체(밀도 dv)가 c 매질로 내려갈 수 있는가. 빈칸·기체, 더 가벼운 액체. */
+const liqSink = (c, dv) => isAir(c) || (IS_LIQUID[c] === 1 && DENS[c] < dv);
+
+/** 고전적 액체 흐름: ① 아래로 여러 칸 ② 대각 아래 ③ 수평 분산. */
+export function flowLiquid(world, i0, x0, y0) {
+  const { w, h, g } = world;
+  const v = g[i0];
+  const dv = DENS[v];
+  let x = x0, y = y0, i = i0;
+  for (let s = 0; s < LIQUID_FALL_SPEED; s++) {
+    if (y + 1 >= h) break;
+    const j = i + w;
+    const b = g[j];
+    if (b === EMPTY) world.mv(i, j);
+    else if (liqSink(b, dv)) world.sw(i, j);
+    else break;
+    y++; i = j;
+  }
+  if (!(y + 1 < h && liqSink(g[i + w], dv))) {
+    const d = Math.random() < 0.5 ? 1 : -1;
+    for (let s = 0; s < 2; s++) {
+      const nx = x + (s === 0 ? d : -d);
+      if (nx < 0 || nx >= w || y + 1 >= h) continue;
+      const k = (y + 1) * w + nx;
+      const b = g[k];
+      if (b === EMPTY) world.mv(i, k);
+      else if (liqSink(b, dv)) world.sw(i, k);
+      else continue;
+      y++; x = nx; i = k;
+      break;
+    }
+  }
+  if (y + 1 < h && liqSink(g[i + w], dv)) return;
+  // 물기둥의 일부일 때만 옆으로 퍼진다(외톨이 한 칸 막은 정착 → 끝없는 출렁임 방지)
+  const stacked = (y + 1 < h && g[i + w] === v) || (y - 1 >= 0 && g[i - w] === v);
+  let target = x;
+  const first = Math.random() < 0.5 ? 1 : -1;
+  for (let s = 0; s < 2; s++) {
+    const di = s === 0 ? first : -first;
+    let far = x, drop = -1;
+    for (let dist = 1; dist <= LIQUID_FLOW_RANGE; dist++) {
+      const nx = x + di * dist;
+      if (nx < 0 || nx >= w || g[y * w + nx] !== EMPTY) break;
+      far = nx;
+      if (y + 1 < h && liqSink(g[(y + 1) * w + nx], dv)) { drop = nx; break; }
+    }
+    if (drop !== -1) { target = drop; break; }
+    if (far !== x && stacked) { target = far; break; }
+  }
+  if (target !== x) world.mv(i, y * w + target);
+}
+
+const FLOWS = new Uint8Array(256);
+FLOWS[WATER] = 1; FLOWS[OIL] = 1; FLOWS[LAVA] = 1;
+
+/** 물·기름·용암 흐름(산은 부식 반응과 함께 reactions에서 처리). */
+export function liquidPhase(world) {
+  world.tick++;
+  forEachBottomUp(world, FLOWS, (i, x, y) => flowLiquid(world, i, x, y));
+}
+
+// ── 기체 ──────────────────────────────────────────────────────────────
+function gasRiseOne(world, i, x, y) {
+  const { w, g, life } = world;
+  const v = g[i];
+  if (v === SMOKE && life[i] > 0) {
+    life[i]--;
+    if (life[i] === 0) { g[i] = EMPTY; return; }
+  }
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const sideways = (yy) => {
+    for (let s = 0; s < 2; s++) {
+      const nx = x + (s === 0 ? dir : -dir);
+      if (nx < 0 || nx >= w) continue;
+      const k = yy * w + nx;
+      if (g[k] === EMPTY) { world.mv(i, k); return true; }
+    }
+    return false;
+  };
+  if (y === 0) { sideways(0); return; }
+  const up = i - w;
+  const above = g[up];
+  if (above === EMPTY) {
+    world.mv(i, up);
+    // 수소는 가장 가벼워 한 틱에 두 칸까지 오른다
+    if (v === HYDR && y >= 2 && g[up - w] === EMPTY) world.mv(up, up - w);
+  } else if (IS_LIQUID[above]) {
+    world.sw(i, up); // 기포 부력: 기체가 액체를 뚫고 떠오름
+  } else if (v === HYDR && IS_GAS[above] && above !== HYDR) {
+    world.sw(i, up); // 수소는 다른 기체보다 가벼워 그 위로 올라감
+  } else if (!sideways(y - 1)) {
+    sideways(y);
+  }
+}
+
+/** 위쪽 행부터(위로 올라간 기체를 같은 틱에 또 옮기지 않게). */
+export function gasPhase(world) {
+  world.tick++;
+  const { w, g, stamp } = world;
+  const c = world.counts;
+  if (c[OXYGEN] + c[STEAM] + c[SMOKE] + c[HYDR] === 0) return;
+  for (let y = world.rowMin; y <= world.rowMax; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (IS_GAS[g[i]] && stamp[i] !== world.tick) gasRiseOne(world, i, x, y);
+    }
+  }
+}

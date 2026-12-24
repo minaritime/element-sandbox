@@ -1,0 +1,70 @@
+// 격자를 ImageData로 그린다. 일반 보기: 바탕색 + 그레인 + 소금물 색 + 배터리 잔량 + 백열.
+import {
+  COLOR_R, COLOR_G, COLOR_B, EMPTY, WATER, BATT, BATTERY_CHARGE,
+  VIEW_PRESSURE, VIEW_TEMP, VIEW_LIFE,
+} from './elements.js';
+
+const BRINE = [170, 200, 210];
+const GLOW = [255, 230, 170];
+const GLOW_T0 = 400, GLOW_T1 = 1400;
+
+const clampByte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
+const pack = (r, g, b) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+
+function renderNormal(world, px) {
+  const { g, life, temp, tex } = world;
+  for (let i = 0; i < g.length; i++) {
+    const v = g[i];
+    const n = v === EMPTY ? 0 : tex[i];
+    let r = COLOR_R[v] + n, gg = COLOR_G[v] + n, b = COLOR_B[v] + n;
+    if (v === WATER && life[i] > 0) {
+      const bf = Math.pow(Math.min(1, life[i] / 255), 0.55) * 0.6;
+      r = r * (1 - bf) + BRINE[0] * bf; gg = gg * (1 - bf) + BRINE[1] * bf; b = b * (1 - bf) + BRINE[2] * bf;
+    } else if (v === BATT) {
+      const dim = 0.3 + 0.7 * Math.min(1, life[i] / BATTERY_CHARGE);
+      r *= dim; gg *= dim; b *= dim;
+    }
+    const t = temp[i];
+    // 백열은 물질만(데워진 빈 공기는 빛나지 않음: 흘러간 용암 자리가 유령처럼 빛나던 것)
+    if (t > GLOW_T0 && v !== EMPTY) {
+      const k = Math.min(1, (t - GLOW_T0) / (GLOW_T1 - GLOW_T0));
+      const gf = k * k;
+      r = r * (1 - gf) + GLOW[0] * gf; gg = gg * (1 - gf) + GLOW[1] * gf; b = b * (1 - gf) + GLOW[2] * gf;
+    }
+    px[i] = pack(clampByte(r), clampByte(gg), clampByte(b));
+  }
+}
+
+function renderPressure(world, px) {
+  const P = world.pressure;
+  for (let i = 0; i < P.length; i++) {
+    const pos = Math.min(1, Math.max(0, P[i] / 80));
+    const neg = Math.min(1, Math.max(0, -P[i] / 80));
+    px[i] = pack((pos * 255) | 0, 20, (neg * 255) | 0);
+  }
+}
+
+function renderTemp(world, px) {
+  const T = world.temp;
+  for (let i = 0; i < T.length; i++) {
+    const k = Math.min(1, Math.max(0, (T[i] + 50) / 1500));
+    px[i] = pack((k * 255) | 0, clampByte((1 - Math.abs(k - 0.5) * 2) * 180), ((1 - k) * 200) | 0);
+  }
+}
+
+function renderLife(world, px) {
+  const L = world.life;
+  for (let i = 0; i < L.length; i++) {
+    const k = Math.min(1, L[i] / 255);
+    const c = (k * 230) | 0;
+    px[i] = pack(c, c, 0);
+  }
+}
+
+/** @param {Uint32Array} px ImageData를 32비트로 본 배열 */
+export function renderWorld(world, px, viewMode) {
+  if (viewMode === VIEW_PRESSURE) renderPressure(world, px);
+  else if (viewMode === VIEW_TEMP) renderTemp(world, px);
+  else if (viewMode === VIEW_LIFE) renderLife(world, px);
+  else renderNormal(world, px);
+}
