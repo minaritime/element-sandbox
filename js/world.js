@@ -2,6 +2,7 @@
 import {
   AMBIENT_TEMP, ELEMENT_BY_ID, EMPTY, FIRE, SMOKE, EXPLOSION_PRESSURE,
 } from './elements.js';
+import { initChunks, wakeRect, wakeAll } from './chunks.js';
 
 const SPARSE = new Set(['powder', 'liquid', 'gas', 'energy']);
 
@@ -25,12 +26,14 @@ export class World {
     this.fireFueled = new Uint8Array(n);   // 연료를 태운 불(꺼질 때 재 남김)
     this.stamp = new Uint32Array(n);       // 이번 틱에 이미 움직인 칸 표시
     this.tick = 1;
+    this.heatTick = 0;
     this.rowMin = 0;           // 무언가 들어 있는 행 범위(틱 시작 때 계산)
     this.rowMax = h - 1;
     this.tmax = AMBIENT_TEMP;
     this.tmin = AMBIENT_TEMP;
     this.counts = new Int32Array(256);     // 틱 시작 때 원소별 칸 수
     this.tex = makeGrain(n);
+    initChunks(this);
   }
 
   clear() {
@@ -44,6 +47,7 @@ export class World {
     this.sparkSalt.fill(0);
     this.sparkWcool.fill(0);
     this.fireFueled.fill(0);
+    wakeAll(this);
   }
 
   inside(x, y) {
@@ -74,6 +78,7 @@ export class World {
         this.sparkWcool[i] = 0;
       }
     }
+    wakeRect(this, x0, y0, x1, y1);
   }
 
   paintLine(x0, y0, x1, y1, element, radius) {

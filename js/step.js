@@ -6,6 +6,7 @@ import {
 } from './reactions.js';
 import { electricityPhase } from './electricity.js';
 import { diffuseTemp, phaseTransitions, diffusePressure, diffuseSalinity } from './thermal.js';
+import { snapshot, updateAwake } from './chunks.js';
 import { LAVA, GUNP, ACID, TNT, BATT } from './elements.js';
 
 /** 원소별 칸 수와, 무언가 들어 있는 행의 범위(빈 행은 모든 단계가 건너뜀). */
@@ -31,30 +32,46 @@ function countElements(world) {
   world.rowMax = rowMax;
 }
 
-/** @param {import('./world.js').World} world */
+const always = () => true;
+// [이름, 단계, 실행 조건(틱 시작 때 원소 수로 판단)]
+const PHASES = [
+  ['velocity', updateVelocities, always],                 // 0: 중력·부력·항력
+  ['lava', lavaPhase, (c) => c[LAVA] > 0],                 // 1: 용암 반응
+  ['liquid', liquidPhase, always],                         //    물·기름·용암 흐름
+  ['gunpowderTouch', gunpowderTouchPhase, (c) => c[GUNP] > 0],
+  ['powder', gravPhase, always],                           //    가루 낙하(소금 용해 포함)
+  ['acid', acidPhase, (c) => c[ACID] > 0],                 //    산 부식 + 흐름
+  ['gas', gasPhase, always],                               // 2: 기체 상승
+  ['hydrogen', hydrogenPhase, always],                     //    수소 연소(웹판 추가)
+  ['fire', firePhase, always],                             // 3: 불
+  ['explosives', explosivesPhase, (c) => c[TNT] > 0 || c[BATT] > 0], // 4: TNT·배터리 폭발
+  ['electricity', electricityPhase, always],               // 5: 전기
+  ['gunpowderIgnite', gunpowderIgnitePhase, (c) => c[GUNP] > 0], // 6: 화약 점화
+  ['plant', plantPhase, always],                           // 7: 식물
+  ['heat', diffuseTemp, always],                           // 8: 열·상변화·압력·염분
+  ['transitions', phaseTransitions, always],
+  ['pressure', diffusePressure, always],
+  ['salinity', diffuseSalinity, always],
+  ['awake', updateAwake, always],                          // 9: 다음 틱에 깨울 덩어리
+];
+
+/** @param {import('./world.js').World} world  world.prof 가 객체면 단계별 시간(ms)을 더해 둔다. */
 export function step(world) {
   countElements(world);
+  snapshot(world);
   const c = world.counts;
   if (world.rowMax < 0) {               // 빈 화면: 남은 열·압력만 식힌다
     diffuseTemp(world);
     diffusePressure(world);
+    world.awake.fill(0);
     return;
   }
-  updateVelocities(world);                 // 0: 중력·부력·항력
-  if (c[LAVA] > 0) lavaPhase(world);       // 1: 용암 반응
-  liquidPhase(world);                      //    물·기름·용암 흐름
-  if (c[GUNP] > 0) gunpowderTouchPhase(world);
-  gravPhase(world);                        //    가루 낙하(소금 용해 포함)
-  if (c[ACID] > 0) acidPhase(world);       //    산 부식 + 흐름
-  gasPhase(world);                         // 2: 기체 상승
-  hydrogenPhase(world);                    //    수소 연소(웹판 추가)
-  firePhase(world);                        // 3: 불
-  if (c[TNT] > 0 || c[BATT] > 0) explosivesPhase(world); // 4: TNT·배터리 폭발
-  electricityPhase(world);                 // 5: 전기
-  if (c[GUNP] > 0) gunpowderIgnitePhase(world); // 6: 화약 점화
-  plantPhase(world);                       // 7: 식물
-  diffuseTemp(world);                      // 8: 열·상변화·압력·염분
-  phaseTransitions(world);
-  diffusePressure(world);
-  diffuseSalinity(world);
+  const prof = world.prof;
+  for (const [name, run, when] of PHASES) {
+    if (!when(c)) continue;
+    if (!prof) { run(world); continue; }
+    const t = performance.now();
+    run(world);
+    prof[name] = (prof[name] || 0) + performance.now() - t;
+  }
 }

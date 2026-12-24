@@ -8,6 +8,7 @@ import {
   PRESSURE_DIFFUSION, PRESSURE_DECAY, SALT_CONVECT, SALT_DIFFUSE,
 } from './elements.js';
 
+const RADIATE_EVERY = 2;
 const scratch = new Map();
 /** 크기별로 다시 쓰는 임시 배열(매 틱 새로 만들지 않게). */
 function buf(name, n, Type = Float32Array) {
@@ -17,7 +18,7 @@ function buf(name, n, Type = Float32Array) {
 }
 
 // ── 열전도 + 복사 ────────────────────────────────────────────────────
-function activeBox(world) {
+export function activeBox(world) {
   const { w, h, temp } = world;
   let y0 = h, y1 = -1, x0 = w, x1 = -1;
   for (let y = 0; y < h; y++) {
@@ -37,7 +38,7 @@ function activeBox(world) {
   return { y0: Math.max(0, y0 - m), y1: Math.min(h, y1 + m + 1), x0: Math.max(0, x0 - m), x1: Math.min(w, x1 + m + 1) };
 }
 
-function conduct(world, box, Tn) {
+export function conduct(world, box, Tn) {
   const { w, g, temp } = world;
   const { y0, y1, x0, x1 } = box;
   for (let y = y0; y < y1; y++) {
@@ -56,8 +57,9 @@ function conduct(world, box, Tn) {
 
 const isEmitterMat = (v) => !isAir(v);
 
-/** 뜨거운 고체·액체가 공기 틈 너머 주변을 데운다. 준 열만큼 복사원에서 뺀다. */
-function radiate(world, box, Tn) {
+/** 뜨거운 고체·액체가 공기 틈 너머 주변을 데운다. 준 열만큼 복사원에서 뺀다.
+ *  scale틱 몫을 한 번에 계산한다(RADIATE_EVERY틱마다 한 번). */
+export function radiate(world, box, Tn, scale = 1) {
   const { w, g, temp } = world;
   let ey0 = box.y1, ey1 = -1, ex0 = box.x1, ex1 = -1;
   for (let y = box.y0; y < box.y1; y++) {
@@ -78,41 +80,23 @@ function radiate(world, box, Tn) {
   const bw = x1 - x0, bh = y1 - y0, n = bw * bh;
   const exc = buf('exc', n), et = buf('et', n);
   const hs = buf('hs', n), hm = buf('hm', n), ws = buf('ws', n), em = buf('em', n);
+  const rowHas = buf('rowHas', bh, Uint8Array);
   let excTot = 0;
   for (let y = 0; y < bh; y++) {
+    rowHas[y] = 0;
     for (let x = 0; x < bw; x++) {
       const i = (y + y0) * w + x + x0, k = y * bw + x;
       const on = temp[i] > RADIANT_T0 && isEmitterMat(g[i]);
       exc[k] = on ? temp[i] - RADIANT_T0 : 0;
       et[k] = on ? temp[i] : 0;
-      excTot += exc[k];
+      if (on) { excTot += exc[k]; rowHas[y] = 1; }
     }
   }
-  // 거리 가중 흐림(1/(1+거리))과 반경 안 최고 온도: 가로 → 세로
-  for (let y = 0; y < bh; y++) {
-    const row = y * bw;
-    for (let x = 0; x < bw; x++) {
-      let s = exc[row + x], m = et[row + x];
-      for (let d = 1; d <= R; d++) {
-        const wi = 1 / (1 + d);
-        if (x - d >= 0) { s += exc[row + x - d] * wi; if (et[row + x - d] > m) m = et[row + x - d]; }
-        if (x + d < bw) { s += exc[row + x + d] * wi; if (et[row + x + d] > m) m = et[row + x + d]; }
-      }
-      hs[row + x] = s; hm[row + x] = m;
-    }
-  }
-  for (let y = 0; y < bh; y++) {
-    for (let x = 0; x < bw; x++) {
-      const k = y * bw + x;
-      let s = hs[k], m = hm[k];
-      for (let d = 1; d <= R; d++) {
-        const wi = 1 / (1 + d);
-        if (y - d >= 0) { const q = k - d * bw; s += hs[q] * wi; if (hm[q] > m) m = hm[q]; }
-        if (y + d < bh) { const q = k + d * bw; s += hs[q] * wi; if (hm[q] > m) m = hm[q]; }
-      }
-      ws[k] = s; em[k] = m;
-    }
-  }
+  // 거리 가중 흐림(가로 → 세로)과 반경 안 최고 온도(가로 → 세로)
+  stairBlurRows(exc, hs, bw, bh, rowHas);
+  stairBlurCols(hs, ws, bw, bh);
+  maxRows(et, hm, bw, bh, rowHas);
+  maxCols(hm, em, bw, bh);
   let given = 0;
   for (let y = 0; y < bh; y++) {
     for (let x = 0; x < bw; x++) {
@@ -120,19 +104,109 @@ function radiate(world, box, Tn) {
       const v = g[i];
       if (isAir(v)) { ws[k] = 0; continue; } // 공기·기체는 복사를 거의 흡수하지 않음
       const C = CAP[v];
-      let gain = Math.min(ws[k] * RADIANT_RATE / C, RADIANT_MAX_GAIN);
+      let gain = Math.min(ws[k] * RADIANT_RATE * scale / C, RADIANT_MAX_GAIN * scale);
       gain = Math.min(gain, Math.max(em[k] - temp[i], 0));
       ws[k] = gain;
       given += gain * C;
     }
   }
+  const share = given > 0 && excTot > 0 ? given / excTot : 0;
   for (let y = 0; y < bh; y++) {
     for (let x = 0; x < bw; x++) {
       const i = (y + y0) * w + x + x0, k = y * bw + x;
-      const C = CAP[g[i]];
-      if (given > 0 && excTot > 0) Tn[i] -= (exc[k] / excTot) * given / C;
+      if (share > 0 && exc[k] > 0) Tn[i] -= exc[k] * share / CAP[g[i]];
       Tn[i] += ws[k];
     }
+  }
+}
+
+// ── 복사 계산 도우미 ──
+// 거리 가중치 1/(1+d) (d=0..10)를 반경 0·1·3·10 상자 4개의 계단으로 근사한다.
+// 1차원 가중치 합(5.04)은 원래와 같게 맞췄다. 상자 합은 누적합으로 한 칸에 몇 번씩만 더한다.
+const STAIR_R = [1, 3, RADIANT_RADIUS];
+const STAIR_H = [0.21, 0.156, 0.134]; // 반경 0(자기 자신)은 1 - 합 = 0.5
+
+function stairBlurRows(src, dst, bw, bh, rowHas) {
+  const P = buf('prefH', bw + 1, Float64Array);
+  for (let y = 0; y < bh; y++) {
+    const row = y * bw;
+    if (!rowHas[y]) { dst.fill(0, row, row + bw); continue; }
+    P[0] = 0;
+    for (let x = 0; x < bw; x++) P[x + 1] = P[x] + src[row + x];
+    for (let x = 0; x < bw; x++) {
+      let s = src[row + x] * 0.5;
+      for (let j = 0; j < 3; j++) {
+        const r = STAIR_R[j];
+        s += STAIR_H[j] * (P[Math.min(bw, x + r + 1)] - P[Math.max(0, x - r)]);
+      }
+      dst[row + x] = s;
+    }
+  }
+}
+
+function stairBlurCols(src, dst, bw, bh) {
+  const P = buf('prefV', (bh + 1) * bw, Float64Array);
+  P.fill(0, 0, bw);
+  for (let y = 0; y < bh; y++) {
+    const a = y * bw, b = a + bw;
+    for (let x = 0; x < bw; x++) P[b + x] = P[a + x] + src[a + x];
+  }
+  for (let y = 0; y < bh; y++) {
+    const row = y * bw;
+    for (let x = 0; x < bw; x++) dst[row + x] = src[row + x] * 0.5;
+    for (let j = 0; j < 3; j++) {
+      const r = STAIR_R[j], hgt = STAIR_H[j];
+      const hi = Math.min(bh, y + r + 1) * bw, lo = Math.max(0, y - r) * bw;
+      for (let x = 0; x < bw; x++) dst[row + x] += hgt * (P[hi + x] - P[lo + x]);
+    }
+  }
+}
+
+// 반경 R(=10) 안 최댓값: 앞뒤로 R칸씩 0을 덧댄 뒤 구간을 1→2→4→8→16칸으로 두 배씩 넓히고,
+// 21칸 구간 = 16칸 구간 두 개(겹침)의 최댓값. 값은 모두 0 이상이라 0 덧대기가 안전하다.
+const R_MAX = RADIANT_RADIUS;
+
+function maxRows(src, dst, bw, bh, rowHas) {
+  const L = bw + 2 * R_MAX;
+  const a = buf('mxA', L), b = buf('mxB', L);
+  for (let y = 0; y < bh; y++) {
+    const row = y * bw;
+    if (!rowHas[y]) { dst.fill(0, row, row + bw); continue; }
+    a.fill(0, 0, L);
+    for (let x = 0; x < bw; x++) a[x + R_MAX] = src[row + x];
+    let cur = a, nxt = b;
+    for (let k = 1; k <= 8; k *= 2) {
+      for (let t = 0; t < L; t++) {
+        const u = t + k < L ? cur[t + k] : 0;
+        nxt[t] = cur[t] > u ? cur[t] : u;
+      }
+      const tmp = cur; cur = nxt; nxt = tmp;
+    }
+    for (let x = 0; x < bw; x++) {
+      const p = cur[x], q = cur[x + 5];
+      dst[row + x] = p > q ? p : q;
+    }
+  }
+}
+
+function maxCols(src, dst, bw, bh) {
+  const H = bh + 2 * R_MAX, n = H * bw;
+  const a = buf('myA', n), b = buf('myB', n);
+  a.fill(0, 0, n);
+  a.set(src.subarray(0, bh * bw), R_MAX * bw);
+  let cur = a, nxt = b;
+  for (let k = 1; k <= 8; k *= 2) {
+    const off = k * bw;
+    for (let t = 0; t < n; t++) {
+      const u = t + off < n ? cur[t + off] : 0;
+      nxt[t] = cur[t] > u ? cur[t] : u;
+    }
+    const tmp = cur; cur = nxt; nxt = tmp;
+  }
+  const off5 = 5 * bw;
+  for (let k = 0, e = bh * bw; k < e; k++) {
+    const p = cur[k], q = cur[k + off5];
+    dst[k] = p > q ? p : q;
   }
 }
 
@@ -145,7 +219,8 @@ export function diffuseTemp(world) {
   const { w, g, temp } = world;
   const Tn = buf('Tn', temp.length);
   conduct(world, box, Tn);
-  radiate(world, box, Tn);
+  // 복사는 넓은 영역을 흐리는 무거운 계산이라 두 틱에 한 번, 두 틱 몫을 준다(열 총량은 같음)
+  if (world.heatTick++ % RADIATE_EVERY === 0) radiate(world, box, Tn, RADIATE_EVERY);
   for (let y = box.y0; y < box.y1; y++) {
     for (let x = box.x0; x < box.x1; x++) {
       const i = y * w + x;
@@ -178,6 +253,9 @@ function onBorder(world, i) {
   const x = i % w, y = (i / w) | 0;
   return x === 0 || y === 0 || x === w - 1 || y === h - 1;
 }
+
+const HAS_TRANSITION = new Uint8Array(256);
+for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL]) HAS_TRANSITION[v] = 1;
 
 /** 한 칸의 상변화. 용암 응고는 모아 두었다가 한꺼번에(크러스트가 한 틱에 한 겹씩). */
 function transitionOne(world, i, canIgnite, crust) {
@@ -244,7 +322,7 @@ export function phaseTransitions(world) {
   // 빈 행에는 바뀔 것이 없다(틱 중에 새로 채워진 아래 행 몇 줄까지 넉넉히 본다)
   const i0 = Math.max(0, world.rowMin - 2) * world.w;
   const i1 = Math.min(n, (world.rowMax + 8) * world.w);
-  for (let i = i0; i < i1; i++) transitionOne(world, i, canIgnite, crust);
+  for (let i = i0; i < i1; i++) if (HAS_TRANSITION[g[i]]) transitionOne(world, i, canIgnite, crust);
   for (const i of crust) { g[i] = STONE; world.life[i] = 0; }
   // 불은 연소열로 800°C 이상 유지, 얼음은 냉원으로 남아 옆 물을 천천히 얼린다
   for (let i = i0; i < i1; i++) {

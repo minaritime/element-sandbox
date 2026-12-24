@@ -58,7 +58,8 @@ export function lavaPhase(world) {
     return k;
   };
   // 용암 바로 옆 칸만 본다(큰 용암 호수 안쪽은 건너뜀)
-  for (let i = 0; i < n; i++) {
+  const c = world.counts;
+  if (c[WATER] > 0) for (let i = 0; i < n; i++) {
     if (g[i] !== WATER) continue;
     const k = neighbors(i);
     for (let q = 0; q < k; q++) {
@@ -69,7 +70,8 @@ export function lavaPhase(world) {
       break;
     }
   }
-  for (let i = 0; i < n; i++) {
+  // 용암 옆에서 반응할 것(나무·식물·석탄·기름·얼음)이 없으면 용암 칸을 훑지 않는다
+  if (c[WOOD] + c[PLNT] + c[COAL] + c[OIL] + c[ICE] > 0) for (let i = 0; i < n; i++) {
     if (g[i] !== LAVA) continue;
     const k = neighbors(i);
     for (let q = 0; q < k; q++) {

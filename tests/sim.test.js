@@ -199,3 +199,31 @@ test('큰 격자 한 틱이 충분히 빠르다', () => {
   const ms = (performance.now() - t0) / 20;
   assert.ok(ms < 25, `한 틱 ${ms.toFixed(1)}ms`);
 });
+
+test('가라앉은 장면은 잠들고, 받침을 지우면 다시 떨어진다', () => {
+  const w = new World(160, 96);
+  for (let i = 160 * 80; i < w.g.length; i++) w.g[i] = E.WATER;
+  for (let x = 60; x < 100; x++) for (let y = 70; y < 80; y++) w.g[y * 160 + x] = E.STONE;
+  for (let x = 70; x < 90; x++) for (let y = 60; y < 70; y++) w.g[y * 160 + x] = E.SAND;
+  run(w, 150);
+  const awake = w.awake.reduce((a, b) => a + b, 0);
+  assert.ok(awake < w.awake.length / 3, `깨어 있는 덩어리 ${awake}/${w.awake.length}`);
+  // 받침 돌을 지우면 모래가 물속으로 떨어진다
+  for (let x = 60; x < 100; x++) for (let y = 70; y < 80; y++) w.g[y * 160 + x] = E.EMPTY;
+  w.paint(80, 75, E.EMPTY, 1);
+  run(w, 80);
+  let low = 0;
+  for (let x = 0; x < 160; x++) for (let y = 85; y < 96; y++) if (w.g[y * 160 + x] === E.SAND) low++;
+  assert.ok(low > 50, `바닥 쪽 모래 ${low}`);
+});
+
+test('복사열: 뜨거운 금속이 공기 틈 너머 가까운 돌은 데우고 먼 돌은 거의 못 데운다', () => {
+  const w = mk();
+  fill(w, 5, 10, 8, 20, E.METL, 0, 1400);
+  fill(w, 13, 10, 13, 20, E.STONE);   // 4칸 틈
+  fill(w, 30, 10, 30, 20, E.STONE);   // 21칸 떨어짐
+  for (let k = 0; k < 40; k++) { step(w); fill(w, 5, 10, 8, 20, E.METL, 0, 1400); }
+  const near = w.temp[15 * W + 13], far = w.temp[15 * W + 30];
+  assert.ok(near > 150, `가까운 돌 ${near}`);
+  assert.ok(far < 30, `먼 돌 ${far}`);
+});

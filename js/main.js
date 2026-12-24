@@ -8,7 +8,8 @@ import { step } from './step.js';
 import { renderWorld } from './render.js';
 
 const TICKS_PER_SECOND = 60;
-const MAX_STEPS_PER_FRAME = 8;
+const INFO_INTERVAL_MS = 100;
+const STEP_BUDGET_MS = 11; // 렌더와 브라우저 몫을 남긴 60fps 한 프레임 안의 시뮬레이션 시간
 const BRUSH_MIN = 1, BRUSH_MAX = 40;
 
 const world = new World(GRID_W, GRID_H);
@@ -144,15 +145,22 @@ function infoText() {
 
 // ── 반복 ──
 let lastTime = performance.now();
+let infoAt = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
   paintFrame();
   if (!state.paused) {
-    state.acc += dt * TICKS_PER_SECOND * SPEED_OPTIONS[state.speedIdx];
-    const n = Math.min(MAX_STEPS_PER_FRAME, Math.floor(state.acc));
-    state.acc -= Math.floor(state.acc);
-    for (let k = 0; k < n; k++) step(world);
+    // 밀린 틱을 한 프레임에 몰아 돌리면 더 느려지는 악순환이 생긴다.
+    // 한 프레임에는 배속만큼만 돌리고, 따라잡지 못한 몫은 버린다(느린 컴퓨터에선 시뮬레이션이 느려질 뿐).
+    const speed = SPEED_OPTIONS[state.speedIdx];
+    state.acc += dt * TICKS_PER_SECOND * speed;
+    const n = Math.min(Math.ceil(speed), Math.floor(state.acc));
+    // 한 프레임에 쓸 시간을 넘기면 남은 틱은 버린다(화면은 부드럽게, 시뮬레이션만 느려짐)
+    let done = 0;
+    const t0 = performance.now();
+    while (done < n && (done === 0 || performance.now() - t0 < STEP_BUDGET_MS)) { step(world); done++; }
+    state.acc = Math.min(state.acc - done, 1);
   }
   renderWorld(world, pixels, state.viewMode);
   ctx.putImageData(image, 0, 0);
@@ -162,7 +170,11 @@ function frame(now) {
     fpsFrames = 0;
     fpsSince = now;
   }
-  info.textContent = infoText();
+  if (now - infoAt >= INFO_INTERVAL_MS) { // 글자 갱신은 레이아웃을 다시 잡으므로 가끔만
+    const text = infoText();
+    if (text !== info.textContent) info.textContent = text;
+    infoAt = now;
+  }
   requestAnimationFrame(frame);
 }
 
