@@ -6,6 +6,7 @@ import {
 import { World } from './world.js';
 import { step } from './step.js';
 import { renderWorld } from './render.js';
+import { PRESETS, applyPreset } from './presets.js';
 
 const TICKS_PER_SECOND = 60;
 const INFO_INTERVAL_MS = 100;
@@ -74,6 +75,14 @@ document.getElementById('brushDown').addEventListener('click', () => adjustBrush
 document.getElementById('brushUp').addEventListener('click', () => adjustBrush(1));
 document.getElementById('clear').addEventListener('click', () => world.clear());
 const info = document.getElementById('info');
+
+const presetSelect = document.getElementById('preset');
+PRESETS.forEach((p, idx) => presetSelect.append(new Option(p.name, String(idx))));
+presetSelect.addEventListener('change', () => {
+  applyPreset(world, Number(presetSelect.value));
+  presetSelect.value = '';
+  presetSelect.blur(); // 단축키가 선택 상자로 가지 않게
+});
 
 function setElement(eid) { state.current = eid; refreshButtons(); }
 function adjustBrush(d) { state.brush = Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, state.brush + d)); }

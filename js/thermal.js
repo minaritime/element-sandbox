@@ -1,7 +1,8 @@
 // 열: 전도 + 복사(에너지 보존) + 환경 회귀, 상변화, 압력 확산, 염분 대류·확산.
 import {
   EMPTY, SAND, WATER, STONE, WOOD, FIRE, STEAM, ICE, LAVA, WIRE, OIL, COAL, PLNT,
-  GLAS, SALT, METL, COND, CAP, IGNITE, isAir,
+  GLAS, SALT, METL, OXYGEN, SNOW, LN2, NITR, MOLT, NA, SEED, COND, CAP, IGNITE, isAir,
+  LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
@@ -247,6 +248,7 @@ function touches(world, i, pred) {
 
 const isCrustSeed = (v) => v === STONE || v === GLAS || isAir(v);
 const isWetter = (v) => v === WATER || v === ICE;
+const isOxic = (v) => v === EMPTY || v === OXYGEN;
 
 function onBorder(world, i) {
   const { w, h } = world;
@@ -255,7 +257,12 @@ function onBorder(world, i) {
 }
 
 const HAS_TRANSITION = new Uint8Array(256);
-for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL]) HAS_TRANSITION[v] = 1;
+for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
+  SNOW, LN2, MOLT, NA, SEED]) HAS_TRANSITION[v] = 1;
+
+const MOLT_IRON = 0;   // 녹은 금속의 life: 0 = 철(금속), 1 = 구리(전선)
+const MOLT_COPPER = 1;
+const MOLT_FREEZE_PROB = 0.3;
 
 /** 한 칸의 상변화. 용암 응고는 모아 두었다가 한꺼번에(크러스트가 한 틱에 한 겹씩). */
 function transitionOne(world, i, canIgnite, crust) {
@@ -297,15 +304,38 @@ function transitionOne(world, i, canIgnite, crust) {
       if (t >= 1500) { g[i] = LAVA; life[i] = 0; } else if (t >= 900) { g[i] = GLAS; life[i] = 0; }
       return;
     case GLAS:
-    case METL:
       if (t >= 1500) { g[i] = LAVA; life[i] = 0; }
       return;
-    case WIRE:
-      if (t >= COPPER_MELT_TEMP) { g[i] = LAVA; life[i] = 0; }
+    case METL: // 철은 1538°C에서 녹아 쇳물이 된다
+      if (t >= IRON_MELT) { g[i] = MOLT; life[i] = MOLT_IRON; }
       return;
-    case WOOD: case PLNT: case OIL: case COAL:
-      // 자연발화: 발화점을 넘으면 불꽃 없이도 탄다. 젖은 것은 안 탐.
-      if (canIgnite && t >= IGNITE[g[i]] && !touches(world, i, isWetter)) { g[i] = FIRE; life[i] = 100; }
+    case WIRE: // 구리는 1085°C
+      if (t >= COPPER_MELT_TEMP) { g[i] = MOLT; life[i] = MOLT_COPPER; }
+      return;
+    case MOLT: {
+      const isCopper = life[i] === MOLT_COPPER;
+      if (t < (isCopper ? COPPER_FREEZE : IRON_FREEZE) && Math.random() < MOLT_FREEZE_PROB) {
+        g[i] = isCopper ? WIRE : METL; life[i] = 0;
+      }
+      return;
+    }
+    case SNOW:
+      if (t > 0) {
+        const p = clamp01(t / 5);
+        if (Math.random() < p * p) { g[i] = WATER; life[i] = 0; temp[i] = Math.min(t, 1); }
+      }
+      return;
+    case LN2: { // 끓는점 -196°C: 조금만 데워져도 질소 기체로 끓어오른다
+      const p = clamp01((t - LN2_BOIL) / 80); // 증발열만큼 열을 받아야 끓는다
+      if (Math.random() < p) { g[i] = NITR; life[i] = 0; temp[i] = -150; }
+      else temp[i] = LN2_BOIL; // 끓는 동안 온도가 끓는점에 묶인다
+      return;
+    }
+    case WOOD: case PLNT: case OIL: case COAL: case NA: case SEED:
+      // 자연발화: 발화점을 넘으면 불꽃 없이도 탄다. 공기가 닿아야 하고, 젖은 것은 안 탐
+      // (나트륨은 물과 반응한 열로 물 위에서도 불붙는다).
+      if (canIgnite && t >= IGNITE[g[i]] && touches(world, i, isOxic)
+        && (g[i] === NA || !touches(world, i, isWetter))) { g[i] = FIRE; life[i] = 100; }
       return;
     default:
   }
@@ -316,7 +346,8 @@ export function phaseTransitions(world) {
   const n = g.length;
   const { tmax, tmin } = world; // diffuseTemp가 구해 둠
   const c = world.counts;
-  if (tmax <= 80 && tmin >= 0.5 && c[ICE] === 0 && c[LAVA] === 0 && c[STEAM] === 0) return;
+  if (tmax <= 80 && tmin >= 0.5 && c[ICE] === 0 && c[LAVA] === 0 && c[STEAM] === 0
+    && c[SNOW] === 0 && c[LN2] === 0 && c[MOLT] === 0) return;
   const crust = [];
   const canIgnite = tmax >= 210;
   // 빈 행에는 바뀔 것이 없다(틱 중에 새로 채워진 아래 행 몇 줄까지 넉넉히 본다)

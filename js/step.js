@@ -5,9 +5,10 @@ import {
   firePhase, explosivesPhase, plantPhase,
 } from './reactions.js';
 import { electricityPhase } from './electricity.js';
+import { chemistryPhase } from './chemistry.js';
 import { diffuseTemp, phaseTransitions, diffusePressure, diffuseSalinity } from './thermal.js';
 import { snapshot, updateAwake } from './chunks.js';
-import { LAVA, GUNP, ACID, TNT, BATT } from './elements.js';
+import { LAVA, MOLT, GUNP, ACID, TNT, BATT } from './elements.js';
 
 /** 원소별 칸 수와, 무언가 들어 있는 행의 범위(빈 행은 모든 단계가 건너뜀). */
 function countElements(world) {
@@ -36,7 +37,7 @@ const always = () => true;
 // [이름, 단계, 실행 조건(틱 시작 때 원소 수로 판단)]
 const PHASES = [
   ['velocity', updateVelocities, always],                 // 0: 중력·부력·항력
-  ['lava', lavaPhase, (c) => c[LAVA] > 0],                 // 1: 용암 반응
+  ['lava', lavaPhase, (c) => c[LAVA] + c[MOLT] > 0],       // 1: 용암·쇳물 반응
   ['liquid', liquidPhase, always],                         //    물·기름·용암 흐름
   ['gunpowderTouch', gunpowderTouchPhase, (c) => c[GUNP] > 0],
   ['powder', gravPhase, always],                           //    가루 낙하(소금 용해 포함)
@@ -48,6 +49,7 @@ const PHASES = [
   ['electricity', electricityPhase, always],               // 5: 전기
   ['gunpowderIgnite', gunpowderIgnitePhase, (c) => c[GUNP] > 0], // 6: 화약 점화
   ['plant', plantPhase, always],                           // 7: 식물
+  ['chemistry', chemistryPhase, always],                   //    나트륨·시멘트·씨앗·녹·테르밋(웹판 추가)
   ['heat', diffuseTemp, always],                           // 8: 열·상변화·압력·염분
   ['transitions', phaseTransitions, always],
   ['pressure', diffusePressure, always],

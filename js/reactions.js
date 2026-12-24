@@ -2,6 +2,7 @@
 import {
   EMPTY, SAND, WATER, STONE, WOOD, FIRE, OXYGEN, STEAM, ICE, LAVA, SMOKE, TNT,
   WIRE, SPRK, BATT, OIL, COAL, GUNP, ACID, PLNT, GLAS, METL, ASH, HYDR,
+  SNOW, LN2, NITR, CO2, NA, CEMT, SEED, RUST, MOLT, IS_HOT_LIQUID,
   TEMP_MAX, QUENCH_STONE_TEMP, TNT_TRIGGER_PRESSURE, BATT_EXPLODE_TEMP, AMBIENT_TEMP,
   H2_IGNITE_TEMP, H2_BURN_PRESSURE, ASH_GROW_BOOST, NEUTRAL_SALT,
 } from './elements.js';
@@ -19,6 +20,12 @@ export function eachNeighbor4(world, x, y, fn) {
   }
   return false;
 }
+
+/** 불붙이는 것: 불꽃·용암·쇳물·전기 불꽃 */
+const isIgniter = (v) => v === FIRE || v === LAVA || v === MOLT || v === SPRK;
+
+/** 불꽃에 공기가 닿는가(빈칸·연기·산소). 공기 없는 불은 옆 가연물에 옮겨붙지 못해 겉면부터 탄다. */
+const feedsFire = (v) => v === EMPTY || v === SMOKE || v === OXYGEN;
 
 const hasNeighbor = (world, x, y, pred) =>
   eachNeighbor4(world, x, y, (j) => pred(world.g[j]));
@@ -42,8 +49,20 @@ function shuffle(a) {
   return a;
 }
 
-// ── 용암 ──────────────────────────────────────────────────────────────
-/** 용암에 닿은 물 → 수증기 + 차갑게 굳은 돌, 용암 옆 가연물 점화, 얼음 융해. */
+// ── 용암·쇳물(뜨거운 액체) ─────────────────────────────────────────────
+const MOLT_QUENCH_PRESSURE = 8; // 쇳물에 물이 닿으면 순식간에 끓어 작은 수증기 폭발
+
+/** 뜨거운 액체가 물에 닿아 굳는다: 용암 → 돌, 쇳물 → 철·구리(life로 구분). */
+function quenchHot(world, j) {
+  const { g, life, temp } = world;
+  if (g[j] === LAVA) { g[j] = STONE; life[j] = 0; temp[j] = QUENCH_STONE_TEMP; return; }
+  const metal = life[j] === 1 ? WIRE : METL;
+  g[j] = metal; life[j] = 0; temp[j] = QUENCH_STONE_TEMP;
+  if (world.pressure[j] < MOLT_QUENCH_PRESSURE) world.pressure[j] = MOLT_QUENCH_PRESSURE;
+  world.hasPressure = true;
+}
+
+/** 뜨거운 액체에 닿은 물 → 수증기 + 굳은 돌·금속, 옆 가연물 점화, 얼음·눈 융해. */
 export function lavaPhase(world) {
   const { w, g, life, temp } = world;
   const n = g.length;
@@ -64,15 +83,15 @@ export function lavaPhase(world) {
     const k = neighbors(i);
     for (let q = 0; q < k; q++) {
       const j = nb[q];
-      if (g[j] !== LAVA || Math.random() >= 0.3) continue;
-      g[j] = STONE; life[j] = 0; temp[j] = QUENCH_STONE_TEMP;
+      if (IS_HOT_LIQUID[g[j]] === 0 || Math.random() >= 0.3) continue;
+      quenchHot(world, j);
       g[i] = STEAM; life[i] = 250; temp[i] = 105;
       break;
     }
   }
   // 용암 옆에서 반응할 것(나무·식물·석탄·기름·얼음)이 없으면 용암 칸을 훑지 않는다
-  if (c[WOOD] + c[PLNT] + c[COAL] + c[OIL] + c[ICE] > 0) for (let i = 0; i < n; i++) {
-    if (g[i] !== LAVA) continue;
+  if (c[WOOD] + c[PLNT] + c[COAL] + c[OIL] + c[ICE] + c[SNOW] + c[SEED] + c[NA] > 0) for (let i = 0; i < n; i++) {
+    if (IS_HOT_LIQUID[g[i]] === 0) continue;
     const k = neighbors(i);
     for (let q = 0; q < k; q++) {
       const j = nb[q];
@@ -81,7 +100,9 @@ export function lavaPhase(world) {
       else if (nv === PLNT && Math.random() < 0.10) world.set(j, FIRE, 100);
       else if (nv === COAL && Math.random() < 0.06) world.set(j, FIRE, 180);
       else if (nv === OIL && Math.random() < 0.12) world.set(j, FIRE, 80);
-      else if (nv === ICE) world.set(j, WATER, 0);
+      else if (nv === SEED && Math.random() < 0.10) world.set(j, FIRE, 60);
+      else if (nv === NA && Math.random() < 0.15) world.set(j, FIRE, 120);
+      else if (nv === ICE || nv === SNOW) world.set(j, WATER, 0);
     }
   }
 }
@@ -90,10 +111,9 @@ export function lavaPhase(world) {
 /** 불·용암·전기에 닿은 마른 화약이 터진다(젖은 화약은 안 터짐). */
 export function gunpowderTouchPhase(world) {
   const { w, g } = world;
-  const trig = (v) => v === FIRE || v === LAVA || v === SPRK;
   const hits = collect(world, GUNP).filter((i) => {
     const x = i % w, y = (i / w) | 0;
-    return hasNeighbor(world, x, y, trig) && !isWet(world, x, y);
+    return hasNeighbor(world, x, y, isIgniter) && !isWet(world, x, y);
   });
   for (const i of hits) if (g[i] === GUNP) world.explode((i / w) | 0, i % w, 3);
 }
@@ -101,18 +121,20 @@ export function gunpowderTouchPhase(world) {
 /** 압력·열·불꽃으로 화약 점화(파이썬판 Phase 6). */
 export function gunpowderIgnitePhase(world) {
   const { w, g, temp, pressure } = world;
-  const trig = (v) => v === FIRE || v === LAVA || v === SPRK;
   const hits = collect(world, GUNP).filter((i) => {
     const x = i % w, y = (i / w) | 0;
     if (isWet(world, x, y)) return false;
-    return pressure[i] > 10 || temp[i] >= 200 || hasNeighbor(world, x, y, trig);
+    return pressure[i] > 10 || temp[i] >= 200 || hasNeighbor(world, x, y, isIgniter);
   });
   for (const i of hits) if (g[i] === GUNP) world.explode((i / w) | 0, i % w, 3);
 }
 
 // ── 산 ────────────────────────────────────────────────────────────────
 // 산에 녹지 않는 것: 액체·기체·불·모래(이산화규소)·유리·전기
-const ACID_IMMUNE = new Set([EMPTY, ACID, OXYGEN, STEAM, SMOKE, HYDR, FIRE, WATER, OIL, LAVA, SAND, SPRK, GLAS]);
+const ACID_IMMUNE = new Set([EMPTY, ACID, OXYGEN, STEAM, SMOKE, HYDR, FIRE, WATER, OIL, LAVA, SAND, SPRK, GLAS,
+  NITR, CO2, MOLT, LN2]);
+// 염기: 산을 중화해 소금물과 열을 낸다(재 = 탄산칼륨, 시멘트 = 수산화칼슘)
+const isBase = (v) => v === ASH || v === CEMT;
 
 function acidOne(world, i, x, y) {
   const { g, life, temp } = world;
@@ -120,25 +142,37 @@ function acidOne(world, i, x, y) {
   eachNeighbor4(world, x, y, (j) => {
     const nv = g[j];
     if (ACID_IMMUNE.has(nv)) return false;
-    if (nv === ASH) {
-      // 중화: 재(탄산칼륨, 염기)가 산을 중화해 소금물이 되고 열이 난다
+    if (isBase(nv)) {
+      // 중화: 염기가 산을 중화해 소금물이 되고 열이 난다
       if (Math.random() >= 0.3) return false;
       world.set(j, WATER, NEUTRAL_SALT, Math.min(TEMP_MAX, temp[j] + 15));
       world.set(i, WATER, NEUTRAL_SALT, Math.min(TEMP_MAX, temp[i] + 15));
       consumed = true;
       return true;
     }
+    if (nv === NA) {
+      // 나트륨 + 산: 물보다 더 격렬하게 수소와 열을 낸다
+      if (Math.random() >= 0.5) return false;
+      temp[i] = Math.min(TEMP_MAX, temp[i] + 80);
+      world.set(j, HYDR, 0, Math.max(temp[i], 400));
+      world.set(i, WATER, NEUTRAL_SALT, temp[i]);
+      consumed = true;
+      return true;
+    }
     const isMetal = nv === WIRE || nv === BATT || nv === METL;
     let rate = 0.08;
-    if (nv === WOOD || nv === PLNT || nv === COAL) rate = 0.20;
+    if (nv === WOOD || nv === PLNT || nv === COAL || nv === SEED || nv === RUST) rate = 0.20;
     else if (isMetal) rate = 0.02;
-    else if (nv === ICE) rate = 0.15;
+    else if (nv === ICE || nv === SNOW) rate = 0.15;
     if (Math.random() >= rate) return false;
     g[j] = EMPTY; life[j] = 0;
     if (isMetal) {
       // 산 + 금속: 발열 + 수소 기체 발생
       temp[i] = Math.min(TEMP_MAX, temp[i] + 40);
       if (Math.random() < 0.5) world.set(j, HYDR, 0, Math.max(temp[i], 90));
+    } else if (nv === STONE) {
+      // 석회암(탄산칼슘) + 산 → 이산화탄소 거품
+      if (Math.random() < 0.5) world.set(j, CO2, 0, temp[i]);
     } else if (Math.random() < 0.25) {
       world.set(j, SMOKE, 60, 80);
     }
@@ -161,11 +195,12 @@ export function acidPhase(world) {
 }
 
 // ── 수소 ──────────────────────────────────────────────────────────────
+const H2_O2_BLAST_PROB = 0.3;
 /** 불·용암·전기에 닿거나 자연발화점을 넘은 수소가 순식간에 타며 수증기를 남긴다. */
 export function hydrogenPhase(world) {
   const { w, g, temp } = world;
   if (world.counts[HYDR] === 0) return;
-  const trig = (v) => v === FIRE || v === LAVA || v === SPRK;
+  const trig = isIgniter;
   // 먼저 모두 고른 뒤 한꺼번에 태워, 불꽃 앞면이 한 틱에 한 칸씩 번지게 한다
   // 불꽃·용암·전기, 또는 방금 탄 자리의 뜨거운 수증기(발화점 이상)에 닿으면 불붙는다
   const burn = collect(world, HYDR).filter((i) =>
@@ -177,6 +212,12 @@ export function hydrogenPhase(world) {
     if (Math.random() < 0.6) world.set(i, FIRE, 6, 1100);
     else world.set(i, STEAM, 200, 700);
     world.fireFueled[i] = 0;
+    // 산소와 섞인 수소(산수소)는 불꽃이 아니라 폭발로 탄다
+    const x = i % w, y = (i / w) | 0;
+    if (Math.random() < H2_O2_BLAST_PROB && hasNeighbor(world, x, y, (v) => v === OXYGEN)) {
+      world.explode(y, x, 2);
+      continue;
+    }
     if (world.pressure[i] < H2_BURN_PRESSURE) world.pressure[i] = H2_BURN_PRESSURE;
     world.hasPressure = true;
   }
@@ -191,8 +232,22 @@ function fireNeighbors(world, i, x, y, st) {
     if (nv === EMPTY || nv === SMOKE) st.air = true;
     if (nv === WOOD || nv === PLNT) {
       st.fuel = true;
-      if (Math.random() < 0.18) world.set(j, FIRE, 110);
-    } else if (nv === ICE) {
+      if (Math.random() < 0.18 && st.air) world.set(j, FIRE, 110);
+    } else if (nv === SEED) {
+      st.fuel = true;
+      if (Math.random() < 0.15) world.set(j, FIRE, 60);
+    } else if (nv === NA) {
+      st.fuel = true;
+      if (Math.random() < 0.10) world.set(j, FIRE, 120, 880); // 나트륨은 노란 불꽃으로 탄다
+    } else if (nv === CO2 || nv === NITR) {
+      // 불연성 기체가 산소를 밀어내 불을 덮는다(소화기)
+      if (Math.random() < (nv === CO2 ? 0.25 : 0.12)) { world.set(i, SMOKE, 40); return true; }
+    } else if (nv === LN2) {
+      // 액체질소: 열을 빼앗고 질소로 덮어 끈다
+      world.set(j, NITR, 0, -150);
+      world.set(i, SMOKE, 40);
+      return true;
+    } else if (nv === ICE || nv === SNOW) {
       st.fuel = true;
       if (Math.random() < 0.6) {
         if (Math.random() < 0.3) world.set(j, STEAM, 180, 105);
@@ -218,10 +273,11 @@ function fireNeighbors(world, i, x, y, st) {
       return true;
     } else if (nv === COAL) {
       st.fuel = true;
-      if (Math.random() < 0.10) world.set(j, FIRE, 180);
+      if (Math.random() < 0.10 && st.air) world.set(j, FIRE, 180);
     } else if (nv === OIL) {
+      // 기름은 공기에 닿은 겉면(증기)만 탄다
       st.fuel = true;
-      if (Math.random() < 0.25) world.set(j, FIRE, 80);
+      if (Math.random() < 0.25 && st.air) world.set(j, FIRE, 80);
     }
     return false;
   });
@@ -233,7 +289,7 @@ export function firePhase(world) {
   for (const i of shuffle(collect(world, FIRE))) {
     if (g[i] !== FIRE) continue;
     const x = i % w, y = (i / w) | 0;
-    const st = { air: false, oxygen: false, fuel: false };
+    const st = { air: hasNeighbor(world, x, y, feedsFire), oxygen: false, fuel: false };
     if (fireNeighbors(world, i, x, y, st)) continue;
     if (g[i] !== FIRE) continue;
     if (st.fuel) fireFueled[i] = 1;
@@ -252,6 +308,7 @@ export function firePhase(world) {
       fireFueled[i] = 0;
       const r = Math.random();
       if (r < 0.30 && fueled) world.set(i, ASH, 0, Math.max(temp[i], 60));
+      else if (r < 0.38 && fueled) world.set(i, CO2, 0, Math.max(temp[i], 200)); // C + O₂ → CO₂
       else if (r < 0.55) world.set(i, SMOKE, 80);
       else world.set(i, EMPTY, 0);
     }
@@ -262,7 +319,7 @@ export function firePhase(world) {
 // ── TNT·배터리 폭발 ───────────────────────────────────────────────────
 export function explosivesPhase(world) {
   const { w, g, temp, pressure } = world;
-  const touch = (v) => v === FIRE || v === LAVA;
+  const touch = (v) => v === FIRE || v === LAVA || v === MOLT;
   for (const i of collect(world, TNT)) {
     if (g[i] !== TNT) continue;
     const x = i % w, y = (i / w) | 0;
@@ -280,6 +337,8 @@ export function explosivesPhase(world) {
 }
 
 // ── 식물 ──────────────────────────────────────────────────────────────
+const PLANT_O2_PROB = 0.0006;
+const PLANT_SALT_LIMIT = 40; // 이보다 짠 물에서는 자라지 못한다
 /** 반경 2칸 안에 물(뿌리 수분)과 재(비료)가 있는지. */
 function scanRoots(world, x, y) {
   const { w, h, g } = world;
@@ -309,6 +368,8 @@ export function plantPhase(world) {
     const roots = scanRoots(world, x, y);
     life[i] = roots.water ? Math.min(255, life[i] + 4) : Math.max(0, life[i] - 1);
     if (temp[i] < 5 || life[i] < 30) continue;
+    // 광합성: 가끔 위로 산소를 내보낸다
+    if (y > 0 && g[i - w] === EMPTY && Math.random() < PLANT_O2_PROB) world.set(i - w, OXYGEN, 0, AMBIENT_TEMP);
     // 재는 칼륨 비료: 근처에 있으면 더 잘 자란다
     if (Math.random() > (roots.ash ? ASH_GROW_BOOST : 0.005)) continue;
     const dirs = Math.random() < 0.7 ? GROW_UP : GROW_SIDE;
@@ -316,7 +377,8 @@ export function plantPhase(world) {
       const nx = x + dx, ny = y + dy;
       if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
       const j = ny * w + nx;
-      if (g[j] !== EMPTY) continue;
+      // 빈칸이나 맹물 속으로 자란다(물 속 싹은 물을 빨아들이며 수면 위로 올라온다)
+      if (g[j] !== EMPTY && !(g[j] === WATER && life[j] < PLANT_SALT_LIMIT)) continue;
       world.set(j, PLNT, 100, AMBIENT_TEMP);
       break;
     }

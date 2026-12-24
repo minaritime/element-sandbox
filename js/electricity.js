@@ -1,6 +1,6 @@
 // 전기: 배터리 → 도체(구리선·금속·소금물)로 한 방향 스파크, 금속 저항열, 배터리 방전.
 import {
-  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE,
+  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR,
   SALT_CONDUCT_MIN, SALT_CONDUCT_FULL, SALT_JOULE_HEAT, RESIST_HEAT_MAX, TEMP_MAX,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -29,6 +29,8 @@ function energize(world, j) {
   world.g[j] = SPRK;
   world.life[j] = SPARK_LIFE;
 }
+
+const ELECTROLYSIS_PROB = 0.015;
 
 function coolDown(world) {
   const { g, life, sparkWcool } = world;
@@ -61,6 +63,8 @@ function sparkOne(world, i) {
     world.sparkSalt[i] = 0;
     world.sparkWcool[i] = WATER_COOLDOWN;
     temp[i] = Math.min(TEMP_MAX, temp[i] + SALT_JOULE_HEAT); // 소금물 줄열
+    // 전기분해: 전류가 지나간 소금물에서 가끔 수소 거품이 생긴다
+    if (Math.random() < ELECTROLYSIS_PROB) world.set(i, HYDR, 0, temp[i]);
   } else {
     g[i] = origin === WIRE || origin === METL ? origin : WIRE;
     life[i] = CONDUCTOR_COOLDOWN;

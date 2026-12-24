@@ -2,7 +2,7 @@
 // 파이썬판의 Numba 함수(_grav_fall_njit, _flow_liquids_njit, _gas_rise_njit)와 같은 규칙.
 import {
   EMPTY, SAND, WATER, STONE, OXYGEN, STEAM, ICE, LAVA, SMOKE, OIL, GUNP, ACID,
-  SALT, ASH, HYDR, DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir,
+  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
   LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
 } from './elements.js';
@@ -40,11 +40,13 @@ export function forEachBottomUp(world, mask, fn) {
 }
 
 // ── 속도 ──────────────────────────────────────────────────────────────
+// 기체 매질의 밀도(물 = 100 기준). 파이썬판의 공기 0.5(물 5) 비율을 그대로 키웠다.
 function mediumDensity(b) {
-  if (b === EMPTY || b === OXYGEN) return 0.5;
-  if (b === STEAM) return 0.6;
-  if (b === SMOKE) return 0.7;
-  if (b === HYDR) return 0.1;
+  if (b === EMPTY || b === OXYGEN || b === NITR) return 10;
+  if (b === STEAM) return 12;
+  if (b === SMOKE) return 14;
+  if (b === CO2) return 15;
+  if (b === HYDR) return 2;
   return DENS[b];
 }
 
@@ -69,11 +71,11 @@ export function updateVelocities(world) {
       if (IS_GRAV[v] === 0) { vy[i] = 0; continue; }
       const myD = DENS[v];
       let med;
-      if (falling) med = 0.5;
+      if (falling) med = 10;
       else if (!(isAir(b) || IS_LIQUID[b])) med = myD; // 고체 위에 얹혀 쉼 → 부력 없음
       else if (b === v && IS_LIQUID[v]) med = myD;      // 같은 액체 기둥
       else med = mediumDensity(b);
-      const accel = GRAVITY * (myD - med) / Math.max(myD, 0.5);
+      const accel = GRAVITY * (myD - med) / Math.max(myD, 10);
       let drag = AIR_DRAG;
       if (b === WATER || v === WATER) drag = WATER_DRAG;
       if (b === LAVA || b === ACID || v === LAVA || v === ACID) drag = DENSE_FLUID_DRAG;
@@ -90,8 +92,9 @@ export function updateVelocities(world) {
 /** 중력 원소 v가 매질 t로 들어갈 수 있는가. 기체는 모두 통과, 물은 모래·화약·소금만. */
 function gravCanSwap(v, t) {
   if (IS_GAS[t]) return true;
-  if (t === WATER) return v === SAND || v === GUNP || v === SALT;
-  if (t === OIL) return v === SALT || v === GUNP;
+  // 액체에는 자기보다 가벼운 것 속으로만 가라앉는다(재·눈·씨앗·나트륨은 물에 뜸,
+  // 모래는 기름에도 가라앉음). 얼음은 아래 밀도 교환으로 따로 뜨고 가라앉는다.
+  if (IS_LIQUID[t]) return v !== ICE && DENS[v] > DENS[t];
   return false;
 }
 
@@ -105,7 +108,7 @@ function saltReact(world, i, x, y) {
     const ny = y + (k === 0 ? -1 : k === 1 ? 1 : 0);
     if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
     const j = ny * w + nx;
-    if (g[j] === ICE && Math.random() < 0.25) {
+    if ((g[j] === ICE || g[j] === SNOW) && Math.random() < 0.25) {
       g[j] = WATER; life[j] = 0;
       if (temp[j] < 1) temp[j] = 1;
       if (Math.random() < 0.5) { g[i] = EMPTY; life[i] = 0; return true; }
@@ -275,7 +278,7 @@ export function flowLiquid(world, i0, x0, y0) {
 }
 
 const FLOWS = new Uint8Array(256);
-FLOWS[WATER] = 1; FLOWS[OIL] = 1; FLOWS[LAVA] = 1;
+FLOWS[WATER] = 1; FLOWS[OIL] = 1; FLOWS[LAVA] = 1; FLOWS[LN2] = 1; FLOWS[MOLT] = 1;
 
 /** 물·기름·용암 흐름(산은 부식 반응과 함께 reactions에서 처리). */
 export function liquidPhase(world) {
@@ -284,12 +287,28 @@ export function liquidPhase(world) {
 }
 
 // ── 기체 ──────────────────────────────────────────────────────────────
+const CO2_FADE = 0.0006;  // 이산화탄소가 공기에 섞여 사라질 확률(바닥에 오래 고인다)
+const NITR_FADE = 0.008;  // 데워진 질소는 공기(78%가 질소)에 섞여 사라진다
+const NITR_RISE = 0.5;
+const NITR_COLD = -60;     // 이보다 차가운 질소는 가라앉는다    // 질소는 공기와 밀도가 비슷해 천천히 떠돈다
+
 function gasRiseOne(world, i, x, y) {
-  const { w, g, life } = world;
+  const { w, g, life, temp } = world;
   const v = g[i];
   if (v === SMOKE && life[i] > 0) {
     life[i]--;
     if (life[i] === 0) { g[i] = EMPTY; return; }
+  }
+  if (v === CO2) {
+    if (Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
+    co2Sink(world, i, x, y);
+    return;
+  }
+  if (v === NITR) {
+    // 막 끓어 나온 차가운 질소는 공기보다 무거워 바닥으로 깔린다
+    if (temp[i] < NITR_COLD) { co2Sink(world, i, x, y); return; }
+    if (temp[i] > 0 && Math.random() < NITR_FADE) { g[i] = EMPTY; return; }
+    if (Math.random() > NITR_RISE) { gasSideways(world, i, x, y, Math.random() < 0.5 ? 1 : -1); return; }
   }
   const dir = Math.random() < 0.5 ? 1 : -1;
   if (y === 0) { gasSideways(world, i, x, 0, dir); return; }
@@ -306,6 +325,20 @@ function gasRiseOne(world, i, x, y) {
   } else if (!gasSideways(world, i, x, y - 1, dir)) {
     gasSideways(world, i, x, y, dir);
   }
+}
+
+/** 이산화탄소는 공기보다 1.5배 무거워 아래로 가라앉아 바닥에 고인다. */
+function co2Sink(world, i, x, y) {
+  const { w, h, g } = world;
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  if (y + 1 < h) {
+    const dn = i + w;
+    const b = g[dn];
+    if (b === EMPTY) { world.mv(i, dn); return; }
+    if (IS_GAS[b] && b !== g[i] && b !== CO2) { world.sw(i, dn); return; } // 더 가벼운 기체 아래로
+    if (gasSideways(world, i, x, y + 1, dir)) return;
+  }
+  if (Math.random() < 0.5) gasSideways(world, i, x, y, dir); // 바닥을 따라 퍼진다
 }
 
 /** 행 yy의 양옆 빈칸으로 옮긴다(먼저 dir 쪽). 옮겼으면 true. */
@@ -325,7 +358,7 @@ export function gasPhase(world) {
   world.tick++;
   const { w, g, stamp } = world;
   const c = world.counts;
-  if (c[OXYGEN] + c[STEAM] + c[SMOKE] + c[HYDR] === 0) return;
+  if (c[OXYGEN] + c[STEAM] + c[SMOKE] + c[HYDR] + c[NITR] + c[CO2] === 0) return;
   for (let y = world.rowMin; y <= world.rowMax; y++) {
     const ns = awakeSpans(world, y, spans);
     for (let s = 0; s < ns; s++) for (let x = spans[s * 2], xe = spans[s * 2 + 1]; x < xe; x++) {

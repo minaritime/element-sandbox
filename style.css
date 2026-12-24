@@ -8,7 +8,7 @@
   --btn-on-line: #c8d7ff;
   --text: #ebebf0;
   --muted: #aaafbe;
-  --side-w: 210px;
+  --side-w: 228px;
 }
 
 * { box-sizing: border-box; }
@@ -80,9 +80,24 @@ h1 {
 .palette {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 3px 6px;
-  margin: 4px 0 6px;
+  gap: 2px 4px;
+  margin: 2px 0 4px;
 }
+.palette .el { height: 23px; font-size: 12px; padding: 0 3px; gap: 3px; letter-spacing: -0.2px; }
+.palette .swatch { width: 12px; height: 12px; }
+
+.preset {
+  font: inherit;
+  color: var(--text);
+  background: var(--btn);
+  border: 1px solid var(--btn-line);
+  border-radius: 4px;
+  height: 28px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+.preset:hover { border-color: #8c93a8; }
+.preset:focus-visible { outline: 2px solid var(--btn-on-line); outline-offset: 1px; }
 
 button {
   font: inherit;
