@@ -77,7 +77,18 @@ document.getElementById('clear').addEventListener('click', () => world.clear());
 const info = document.getElementById('info');
 
 const presetSelect = document.getElementById('preset');
-PRESETS.forEach((p, idx) => presetSelect.append(new Option(p.name, String(idx))));
+{
+  const groups = new Map();
+  PRESETS.forEach((p, idx) => {
+    if (!groups.has(p.group)) {
+      const g = document.createElement('optgroup');
+      g.label = p.group;
+      presetSelect.append(g);
+      groups.set(p.group, g);
+    }
+    groups.get(p.group).append(new Option(p.name, String(idx)));
+  });
+}
 presetSelect.addEventListener('change', () => {
   applyPreset(world, Number(presetSelect.value));
   presetSelect.value = '';

@@ -200,12 +200,13 @@ const H2_O2_BLAST_PROB = 0.3;
 export function hydrogenPhase(world) {
   const { w, g, temp } = world;
   if (world.counts[HYDR] === 0) return;
-  const trig = isIgniter;
+  // 소금물 속을 흐르는 전류(물에서 생긴 스파크)는 불꽃이 아니다: 전기분해 거품이 바로 타지 않게
+  const trig = (j) => isIgniter(g[j]) && !(g[j] === SPRK && world.sparkOrigin[j] === WATER);
   // 먼저 모두 고른 뒤 한꺼번에 태워, 불꽃 앞면이 한 틱에 한 칸씩 번지게 한다
   // 불꽃·용암·전기, 또는 방금 탄 자리의 뜨거운 수증기(발화점 이상)에 닿으면 불붙는다
   const burn = collect(world, HYDR).filter((i) =>
     temp[i] >= H2_IGNITE_TEMP || eachNeighbor4(world, i % w, (i / w) | 0,
-      (j) => trig(g[j]) || temp[j] >= H2_IGNITE_TEMP));
+      (j) => trig(j) || temp[j] >= H2_IGNITE_TEMP));
   for (const i of burn) {
     if (g[i] !== HYDR) continue;
     // 2H₂ + O₂ → 2H₂O: 연기·재 없이 불꽃과 뜨거운 수증기만
