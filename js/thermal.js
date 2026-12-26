@@ -4,6 +4,7 @@ import {
   GLAS, SALT, METL, OXYGEN, SNOW, LN2, NITR, MOLT, NA, SEED, COND, CAP, IGNITE, isAir,
   LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE, CO2, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH,
   SULF, MAGN, MOSS, MUD, SOIL, BRCK, DIAM, DICE, GOLD, LEAD, ALUM, HEAT, COOL, HEATER_TEMP, COOLER_TEMP,
+  HG, SMOKE, AMALGAM,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
@@ -281,7 +282,12 @@ function onBorder(world, i) {
 const HAS_TRANSITION = new Uint8Array(256);
 for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
   SNOW, LN2, MOLT, NA, SEED, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH, SULF, MAGN, MOSS,
-  MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM]) HAS_TRANSITION[v] = 1;
+  MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM, CO2, NITR, HG]) HAS_TRANSITION[v] = 1;
+
+const HG_BOIL = 357;        // 수은 끓는점: 아말감을 달구면 수은만 날아가고 금이 남는다
+const CHAR_TEMP = 400;      // 공기 없이 달군 나무는 숯이 된다
+const RUBBER_PYRO = 300;    // 공기 없이 달군 고무는 기름으로 분해된다(열분해)
+const ETOH_BOIL = 78;
 
 // 녹은 금속의 종류(life 번호) → [굳으면 될 원소, 어는점]
 const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650]];
@@ -385,6 +391,26 @@ function transitionOne(world, i, canIgnite, crust) {
     case DIAM: // 다이아몬드도 탄소라 아주 뜨거우면 공기 속에서 타서 이산화탄소가 된다
       if (t >= DIAMOND_BURN && Math.random() < 0.02 && touches(world, i, isOxic)) { g[i] = CO2; life[i] = 0; }
       return;
+    case CO2: // 승화의 반대: -78.5°C보다 차가우면 드라이아이스로 맺힌다
+      if (t < DICE_SUBLIME - 2 && Math.random() < 0.2) { g[i] = DICE; life[i] = 0; }
+      return;
+    case NITR: // -196°C보다 차가우면 액체질소로 맺힌다
+      if (t < LN2_BOIL - 1 && Math.random() < 0.2) { g[i] = LN2; life[i] = 0; }
+      return;
+    case HG:
+      if (t >= HG_BOIL && Math.random() < 0.05) {
+        if (life[i] === AMALGAM) { g[i] = GOLD; life[i] = 0; } else { g[i] = SMOKE; life[i] = 120; }
+      }
+      return;
+    case WOOD:
+      if (t >= CHAR_TEMP && Math.random() < 0.01 && !touches(world, i, isOxic)) { g[i] = COAL; life[i] = 0; return; }
+      break;
+    case RUBR:
+      if (t >= RUBBER_PYRO && Math.random() < 0.02 && !touches(world, i, isOxic)) { g[i] = OIL; life[i] = 0; return; }
+      break;
+    case ETOH: // 78°C에서 끓어 날아간다
+      if (t >= ETOH_BOIL && Math.random() < 0.05) { g[i] = EMPTY; life[i] = 0; return; }
+      break;
     case WAX: if (t >= WAX_MELT && Math.random() < 0.3) { g[i] = LWAX; life[i] = 0; return; } break;
     case LWAX: if (t < WAX_FREEZE && Math.random() < 0.1) { g[i] = WAX; life[i] = 0; return; } break;
     default:

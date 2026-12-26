@@ -68,7 +68,7 @@ test('철은 1538°C에서 녹고 식으면 다시 금속이 된다', () => {
   step(w);
   assert.ok(count(w, E.MOLT) > 0);
   for (let i = 0; i < w.g.length; i++) if (w.g[i] === E.MOLT) w.temp[i] = 1000;
-  run(w, 20);
+  run(w, 40); // 굳기는 틱마다 30% 확률이라 20틱이면 가끔 한 칸이 남는다
   assert.equal(count(w, E.MOLT), 0);
   assert.ok(count(w, E.METL) > 0);
 });

@@ -199,6 +199,13 @@ export const HEATER_TEMP = 500;
 export const COOLER_TEMP = -100;
 
 // 옆 메뉴 탭(지우개는 탭과 상관없이 맨 앞)
+/** 녹은 금속(MOLT)의 life 번호 → 굳으면 될 원소. */
+export const MOLT_SOLID = [METL, WIRE, GOLD, LEAD, ALUM];
+/** 수은의 life: 금을 녹여 아말감이 되면 1. */
+export const AMALGAM = 1;
+/** 종이의 life: 물에 젖으면 1(타지 않음, 100°C 넘으면 마름). */
+export const WET_PAPER = 1;
+
 export const PALETTE_GROUPS = [
   ['가루', [SAND, SALT, ASH, SNOW, SOIL, CEMT, RUST, SULF, MAGN, NA, KAL, PHOS]],
   ['액체', [WATER, OIL, ACID, LAVA, LN2, MOLT, ETOH, HG, MUD, LWAX]],

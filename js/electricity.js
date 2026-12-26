@@ -1,6 +1,6 @@
 // 전기: 배터리 → 도체(구리선·금속·소금물)로 한 방향 스파크, 금속 저항열, 배터리 방전.
 import {
-  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, IS_CONDUCTOR,
+  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, PAPR, IS_CONDUCTOR,
   SALT_CONDUCT_MIN, SALT_CONDUCT_FULL, SALT_JOULE_HEAT, RESIST_HEAT_MAX, TEMP_MAX,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -49,7 +49,7 @@ function sparkOne(world, i) {
     // 금속은 저항열로 달궈지되 평형 온도까지만(외부 열원이 더 뜨겁게 하는 건 허용)
     if ((nv === METL || nv === LEAD) && temp[j] < RESIST_HEAT_MAX) temp[j] = Math.min(RESIST_HEAT_MAX, temp[j] + 45);
     // 전기 불꽃이 기름 증기에 불을 붙인다
-    if ((nv === OIL || nv === ETOH) && Math.random() < OIL_SPARK_IGNITE) world.set(j, FIRE, 80);
+    if ((nv === OIL || nv === ETOH || nv === PAPR) && Math.random() < OIL_SPARK_IGNITE) world.set(j, FIRE, 80);
     if (!propagated && conducts(world, j)) { energize(world, j); propagated = true; }
     return false;
   });

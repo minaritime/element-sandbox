@@ -144,6 +144,7 @@ function neutronOne(world, i) {
     if (t === URAN) { world.set(i, EMPTY, 0); fission(world, k); return; }
     if (t === EMPTY) world.mv(i, k);
     else if (IS_GAS[t] === 1 || t === NEUT) world.sw(i, k);
+    else if (t === LEAD) return; // 납은 중성자를 되튕긴다(반사체): 다음 틱에 다른 쪽으로 날아간다
     else { world.set(i, EMPTY, 0); return; } // 물·벽 등에 흡수
     i = k;
   }

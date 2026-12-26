@@ -1,7 +1,7 @@
 // 새 원소의 화학 반응: 나트륨, 시멘트, 씨앗, 녹, 테르밋.
 import {
   EMPTY, WATER, STONE, FIRE, LAVA, SPRK, METL, WIRE, HYDR, PLNT,
-  NA, KAL, CEMT, SEED, RUST, THRM, MOLT, IS_GAS, IS_LIQUID, TEMP_MAX,
+  NA, KAL, CEMT, SEED, RUST, THRM, MOLT, IS_GAS, IS_LIQUID, TEMP_MAX, ICE, SNOW, ETOH, MUD,
   NAOH_SALT, THERMITE_IGNITE, THERMITE_BURN_TEMP,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -9,6 +9,7 @@ import { eachNeighbor4 } from './reactions.js';
 const NA_WATER_PROB = 0.3;      // 나트륨이 물에 닿을 때마다 반응할 확률
 const NA_HEAT = 120;            // 반응열(나트륨 발화점 125°C를 금방 넘는다)
 const NA_USED_PROB = 0.2;       // 반응한 나트륨이 수산화나트륨 용액이 될 확률
+const ALKALI_ETOH_PROB = 0.01;  // 에탄올 속 나트륨·칼륨이 녹으며 수소를 내는 확률
 const CEMENT_SET_PROB = 0.02;   // 시멘트가 물과 굳는 속도
 const SEED_SPROUT_PROB = 0.01;
 const SEED_MIN_TEMP = 5;
@@ -34,7 +35,15 @@ const MELT_HEAT_COST = 150;      // 녹이는 데 쓴 열(융해열)
 function alkali(world, i, x, y, [prob, heat, pop]) {
   const { g, temp } = world;
   eachNeighbor4(world, x, y, (j) => {
-    if (g[j] !== WATER || Math.random() >= prob) return false;
+    const v = g[j];
+    // 에탄올과는 조용히 수소 거품만 낸다(2Na + 2C₂H₅OH → 2C₂H₅ONa + H₂)
+    if (v === ETOH) {
+      if (Math.random() < ALKALI_ETOH_PROB) { world.set(i, HYDR, 0, temp[i]); return true; }
+      return false;
+    }
+    // 얼음·눈과도 반응한다(물보다 느리게)
+    const p = v === WATER ? prob : v === ICE || v === SNOW ? prob * 0.3 : 0;
+    if (Math.random() >= p) return false;
     world.set(j, HYDR, 0, 300 + Math.random() * 400);
     temp[i] = Math.min(TEMP_MAX, temp[i] + heat);
     if (Math.random() < pop) { world.explode(y, x, 2); return true; }
@@ -60,12 +69,13 @@ function seed(world, i, x, y) {
   if (temp[i] < SEED_MIN_TEMP || Math.random() >= SEED_SPROUT_PROB) return;
   if (y + 1 >= h) return;
   const below = g[i + w];
-  if (below === EMPTY || IS_GAS[below] || IS_LIQUID[below]) return;
+  if (below === EMPTY || IS_GAS[below] || (IS_LIQUID[below] && below !== MUD)) return; // 진흙은 무른 땅
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
       const nx = x + dx, ny = y + dy;
       if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-      if (g[ny * w + nx] === WATER) { world.set(i, PLNT, 120, temp[i]); return; }
+      const v = g[ny * w + nx];
+      if (v === WATER || v === MUD) { world.set(i, PLNT, 120, temp[i]); return; }
     }
   }
 }

@@ -2,6 +2,8 @@
 import {
   EMPTY, WATER, ICE, STONE, WOOD, ACID, SALT, HYDR, FIRE, SOIL, MUD, MOSS, MAGN, ETOH, NA, KAL,
   CL2, SO2, BRCK, CLNE, VOID, SPRK, NEUT, IS_DEVICE, ELEMENT_BY_ID, TEMP_MAX,
+  STEAM, PHOS, METL, SEED, ASH, SMOKE, OXYGEN, GOLD, ALUM, HG, RUST, MOLT, CO2,
+  IS_GRAV, IS_LIQUID, IS_GAS, AMALGAM, PAPR, WET_PAPER,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
 
@@ -19,7 +21,22 @@ const CLONE_PROB = 0.25;
 const SALT_LIFE = ELEMENT_BY_ID.get(SALT).initialLife; // 소금 life = 물에 녹을 양
 
 const ACTIVE = new Uint8Array(256);
-for (const v of [CL2, SO2, SOIL, MOSS, MAGN, ETOH, CLNE, VOID]) ACTIVE[v] = 1;
+for (const v of [CL2, SO2, SOIL, MOSS, MAGN, ETOH, CLNE, VOID, HG, OXYGEN, ALUM, CO2, PAPR]) ACTIVE[v] = 1;
+const PAPER_SOAK = 0.2;
+const PAPER_DRY_TEMP = 100;
+
+const TOXIC_KILL = 0.03;
+const IRON_CL2_TEMP = 250;     // 쇠가 염소 속에서 불붙는 온도
+const IRON_O2_TEMP = 600;      // 쇠가 순수한 산소 속에서 불붙는 온도
+const THERMITE_START = 900;
+const AMALGAM_PROB = 0.004;
+const HG_ALUM_PROB = 0.003;
+const CO2_CHECK = 0.01;        // 이산화탄소 한 칸이 이번 틱에 물에 녹는지 볼 확률(× 물에 닿음)
+const PULL_RADIUS = 14;        // 블랙홀이 끌어당기는 거리
+const PULL_SAMPLES = 6;        // 블랙홀 한 칸이 한 틱에 끌어당겨 보는 칸 수
+const MOVABLE = new Uint8Array(256);
+for (let v = 0; v < 256; v++) MOVABLE[v] = IS_GRAV[v] | IS_LIQUID[v] | IS_GAS[v];
+MOVABLE[FIRE] = 1;
 
 const canClone = (v) => v !== EMPTY && !IS_DEVICE[v] && v !== SPRK && v !== NEUT;
 
@@ -32,6 +49,19 @@ function acidGas(world, i, x, y) {
     if (v === WATER && Math.random() < GAS_TO_ACID) {
       world.set(j, ACID, 0, temp[j]);
       world.set(i, EMPTY, 0, temp[i]);
+      return true;
+    }
+    if ((v === MOSS || v === SEED) && Math.random() < TOXIC_KILL) { // 이끼·씨앗도 말려 죽인다
+      world.set(j, ASH, 0, temp[j]);
+      return false;
+    }
+    if (isChlorine && v === PHOS && Math.random() < 0.2) {   // 인은 염소 속에서 저절로 불붙는다
+      world.set(j, FIRE, 50, Math.max(temp[j], 800));
+      return true;
+    }
+    if (isChlorine && v === METL && temp[j] >= IRON_CL2_TEMP && Math.random() < 0.1) { // 달군 쇠는 염소 속에서 탄다
+      world.set(j, FIRE, 40, Math.max(temp[j], 1000));
+      world.set(i, SMOKE, 80, temp[i]); // 염화철 갈색 연기
       return true;
     }
     if (isChlorine && (v === NA || v === KAL) && Math.random() < ALKALI_SALT) {
@@ -93,7 +123,7 @@ function magnesium(world, i, x, y) {
   }) || temp[i] >= MAGN_WATER_TEMP;
   if (!hot) return;
   eachNeighbor4(world, x, y, (j) => {
-    if ((g[j] !== WATER && g[j] !== ICE) || Math.random() >= 0.3) return false;
+    if ((g[j] !== WATER && g[j] !== ICE && g[j] !== STEAM) || Math.random() >= 0.3) return false;
     world.set(j, HYDR, 0, Math.max(temp[i], MAGN_H2_TEMP)); // 뜨거운 수소는 곧바로 불붙는다
     return true;
   });
@@ -126,18 +156,96 @@ function cloner(world, i, x, y) {
   });
 }
 
-/** 블랙홀: 닿는 것을 모두 없앤다(장치는 빼고). */
+/** 블랙홀: 닿는 것을 모두 없애고, 둘레의 가루·액체·기체를 끌어당긴다(장치는 빼고). */
 function blackHole(world, i, x, y) {
-  const { g } = world;
+  const { w, h, g } = world;
   eachNeighbor4(world, x, y, (j) => {
     if (g[j] !== EMPTY && !IS_DEVICE[g[j]]) world.set(j, EMPTY, 0, world.temp[j]);
     return false;
   });
+  for (let k = 0; k < PULL_SAMPLES; k++) {
+    const dx = ((Math.random() * (2 * PULL_RADIUS + 1)) | 0) - PULL_RADIUS;
+    const dy = ((Math.random() * (2 * PULL_RADIUS + 1)) | 0) - PULL_RADIUS;
+    const sx = x + dx, sy = y + dy;
+    if ((dx === 0 && dy === 0) || sx < 0 || sx >= w || sy < 0 || sy >= h) continue;
+    const j = sy * w + sx;
+    if (!MOVABLE[g[j]]) continue;
+    const tx = sx - Math.sign(dx), ty = sy - Math.sign(dy);
+    const t = ty * w + tx;
+    if (g[t] === EMPTY) world.mv(j, t);
+  }
+}
+
+/** 수은: 금을 녹여 아말감이 되고(달구면 수은만 날아가 금이 남음), 공기 속 알루미늄을 삭여 흰 가루로 만든다. */
+function mercury(world, i, x, y) {
+  const { g, life, temp } = world;
+  eachNeighbor4(world, x, y, (j) => {
+    const v = g[j];
+    if (v === GOLD && Math.random() < AMALGAM_PROB) {
+      world.set(j, HG, AMALGAM, temp[j]);
+      life[i] = AMALGAM;
+      return true;
+    }
+    if (v === ALUM && Math.random() < HG_ALUM_PROB && (touchesAir(world, j) || touchesAir(world, i))) {
+      world.set(j, ASH, 0, temp[j]); // 산화알루미늄 가루가 피어오른다
+      return true;
+    }
+    return false;
+  });
+}
+
+/** 산소: 달군 쇠는 순수한 산소 속에서 불꽃을 튀기며 탄다(강철솜). */
+function oxygen(world, i, x, y) {
+  const { g, temp } = world;
+  eachNeighbor4(world, x, y, (j) => {
+    if (g[j] !== METL || temp[j] < IRON_O2_TEMP || Math.random() >= 0.15) return false;
+    world.set(j, FIRE, 30, Math.max(temp[j], 1800));
+    world.set(i, Math.random() < 0.5 ? RUST : EMPTY, 0, 900); // 산화철이 남는다
+    return true;
+  });
+}
+
+/** 알루미늄 + 녹(산화철)을 900°C 넘게 달구면 테르밋 반응: 쇳물과 산화알루미늄. */
+function aluminium(world, i, x, y) {
+  const { g, temp } = world;
+  if (temp[i] < THERMITE_START) return;
+  eachNeighbor4(world, x, y, (j) => {
+    if (g[j] !== RUST || Math.random() >= 0.3) return false;
+    world.set(j, MOLT, 0, 2500);
+    world.set(i, ASH, 0, 2500);
+    return true;
+  });
+}
+
+/** 종이: 물이 닿으면 젖고, 젖은 종이를 따라 물기가 번진다. 100°C 넘게 달구면 마른다. */
+function paper(world, i, x, y) {
+  const { g, life, temp } = world;
+  if (life[i] === WET_PAPER) {
+    if (temp[i] >= PAPER_DRY_TEMP) life[i] = 0;
+    return;
+  }
+  if (Math.random() >= PAPER_SOAK) return;
+  if (eachNeighbor4(world, x, y, (j) => g[j] === WATER || (g[j] === PAPR && life[j] === WET_PAPER))) life[i] = WET_PAPER;
+}
+
+/** 이산화탄소는 물에 조금씩 녹아 사라진다(탄산수). */
+function carbonDioxide(world, i, x, y) {
+  if (Math.random() >= CO2_CHECK) return;
+  eachNeighbor4(world, x, y, (j) => {
+    if (world.g[j] !== WATER) return false;
+    world.set(i, EMPTY, 0, world.temp[i]);
+    return true;
+  });
+}
+
+function touchesAir(world, j) {
+  return eachNeighbor4(world, j % world.w, (j / world.w) | 0, (k) => world.g[k] === EMPTY || world.g[k] === OXYGEN);
 }
 
 const HANDLERS = new Map([
   [CL2, acidGas], [SO2, acidGas], [SOIL, soil], [MOSS, moss], [MAGN, magnesium],
   [ETOH, ethanol], [CLNE, cloner], [VOID, blackHole],
+  [HG, mercury], [OXYGEN, oxygen], [ALUM, aluminium], [CO2, carbonDioxide], [PAPR, paper],
 ]);
 
 export function materialsPhase(world) {

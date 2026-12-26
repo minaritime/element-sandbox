@@ -291,6 +291,13 @@ export function liquidPhase(world) {
 
 // ── 기체 ──────────────────────────────────────────────────────────────
 const AMBIENT_K = AMBIENT_TEMP + 273;
+const SMOKE_WASH = 0.3;
+function touchesWater(world, x, y) {
+  const { w, h, g } = world;
+  const i = y * w + x;
+  return (y > 0 && g[i - w] === WATER) || (y < h - 1 && g[i + w] === WATER)
+    || (x > 0 && g[i - 1] === WATER) || (x < w - 1 && g[i + 1] === WATER);
+}
 const CO2_FADE = 0.0006;  // 이산화탄소가 공기에 섞여 사라질 확률(바닥에 오래 고인다)
 const NITR_FADE = 0.008;  // 데워진 질소는 공기(78%가 질소)에 섞여 사라진다
 const NITR_RISE = 0.5;
@@ -304,10 +311,13 @@ function gasRiseOne(world, i, x, y) {
   const v = g[i];
   if (v === SMOKE && life[i] > 0) {
     life[i]--;
-    if (life[i] === 0) { g[i] = EMPTY; return; }
+    // 물에 닿은 연기는 씻겨 내려간다(빗물이 연기를 걷어 냄)
+    if (life[i] === 0 || (Math.random() < SMOKE_WASH && touchesWater(world, x, y))) { g[i] = EMPTY; life[i] = 0; return; }
   }
   // 기체 밀도는 절대온도에 반비례한다: 뜨거운 이산화황·이산화탄소는 떠올랐다가 식으면 가라앉는다
   const d = GAS_DENS[v] * AMBIENT_K / (Math.max(temp[i], -200) + 273);
+  // 기체는 무거워도 액체 속에서는 거품으로 떠오른다
+  if (y > 0 && IS_LIQUID[g[i - w]]) { world.sw(i, i - w); return; }
   if (GAS_DENS[v] > HEAVY_GAS_DENS && d > 1) {
     // 무거운 기체(이산화탄소·이산화황·염소)는 바닥에 고였다가 천천히 공기에 섞인다
     if (Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
