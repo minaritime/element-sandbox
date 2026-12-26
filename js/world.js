@@ -1,6 +1,6 @@
 // 격자 상태와 기본 조작(칠하기, 이동, 교환, 폭발). 한 칸 = 배열의 한 자리(i = y*w + x).
 import {
-  AMBIENT_TEMP, ELEMENT_BY_ID, EMPTY, FIRE, SMOKE, EXPLOSION_PRESSURE,
+  AMBIENT_TEMP, ELEMENT_BY_ID, EMPTY, FIRE, SMOKE, EXPLOSION_PRESSURE, SPRK, WATER, IS_CONDUCTOR,
 } from './elements.js';
 import { initChunks, wakeRect, wakeAll } from './chunks.js';
 
@@ -71,12 +71,16 @@ export class World {
         if (dx * dx + dy * dy > r2) continue;
         if (sparse && Math.random() < 0.4) continue;
         const i = y * this.w + x;
+        // 전기를 칠하면 원래 칸을 기억했다가 불꽃이 지나간 뒤 되돌린다(빈칸이면 사라짐)
+        const under = element === SPRK ? this.g[i] : 0;
+        const underLife = this.life[i];
         this.g[i] = element;
         this.life[i] = e.initialLife;
         this.temp[i] = e.defaultTemp;
         this.vy[i] = 0;
         this.fireFueled[i] = 0;
-        this.sparkOrigin[i] = 0;
+        this.sparkOrigin[i] = IS_CONDUCTOR[under] || under === WATER ? under : 0;
+        this.sparkSalt[i] = under === WATER ? underLife : 0;
         this.sparkWcool[i] = 0;
       }
     }

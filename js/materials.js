@@ -3,7 +3,7 @@ import {
   EMPTY, WATER, ICE, STONE, WOOD, ACID, SALT, HYDR, FIRE, SOIL, MUD, MOSS, MAGN, ETOH, NA, KAL,
   CL2, SO2, BRCK, CLNE, VOID, SPRK, NEUT, IS_DEVICE, ELEMENT_BY_ID, TEMP_MAX,
   STEAM, PHOS, METL, SEED, ASH, SMOKE, OXYGEN, GOLD, ALUM, HG, RUST, MOLT, CO2,
-  IS_GRAV, IS_LIQUID, IS_GAS, AMALGAM, PAPR, WET_PAPER, FUNG, YEST,
+  IS_GRAV, IS_LIQUID, IS_GAS, AMALGAM, PAPR, WET_PAPER, FUNG, YEST, LITH, WIRE,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
 
@@ -16,7 +16,8 @@ const MOSS_WATER_RADIUS = 3;
 const MAGN_WATER_TEMP = 400;   // 달궈진 마그네슘은 물을 분해해 수소를 낸다
 const MAGN_H2_TEMP = 900;
 const MAGN_FIRE_TEMP = 2600;
-const ETOH_MIX = 0.05;         // 에탄올과 물이 서로 섞이는 확률
+const ETOH_MIX = 0.05;
+const SALT_KILLS_MOSS = 0.02; // 소금은 이끼를 말려 죽인다         // 에탄올과 물이 서로 섞이는 확률
 const CLONE_PROB = 0.25;
 const SALT_LIFE = ELEMENT_BY_ID.get(SALT).initialLife; // 소금 life = 물에 녹을 양
 
@@ -27,7 +28,8 @@ const PAPER_DRY_TEMP = 100;
 
 const TOXIC_KILL = 0.03;
 const IRON_CL2_TEMP = 250;     // 쇠가 염소 속에서 불붙는 온도
-const IRON_O2_TEMP = 600;      // 쇠가 순수한 산소 속에서 불붙는 온도
+const IRON_O2_TEMP = 600;
+const COPPER_CL2_TEMP = 300;      // 쇠가 순수한 산소 속에서 불붙는 온도
 const THERMITE_START = 900;
 const AMALGAM_PROB = 0.004;
 const HG_ALUM_PROB = 0.003;
@@ -64,7 +66,12 @@ function acidGas(world, i, x, y) {
       world.set(i, SMOKE, 80, temp[i]); // 염화철 갈색 연기
       return true;
     }
-    if (isChlorine && (v === NA || v === KAL) && Math.random() < ALKALI_SALT) {
+    if (isChlorine && v === WIRE && temp[j] >= COPPER_CL2_TEMP && Math.random() < 0.1) { // 달군 구리도 염소 속에서 탄다
+      world.set(j, FIRE, 30, Math.max(temp[j], 900));
+      world.set(i, SMOKE, 80, temp[i]); // 염화구리 연기
+      return true;
+    }
+    if (isChlorine && (v === NA || v === KAL || v === LITH) && Math.random() < ALKALI_SALT) {
       world.set(j, SALT, SALT_LIFE, Math.min(TEMP_MAX, temp[j] + ALKALI_SALT_HEAT));
       world.set(i, FIRE, 20, Math.min(TEMP_MAX, temp[i] + ALKALI_SALT_HEAT)); // 노란 불꽃을 내며 탄다
       return true;
@@ -100,6 +107,7 @@ function waterNear(world, x, y, r) {
 /** 이끼: 물기가 있으면 돌·벽돌·나무·흙 겉면을 따라 번진다. */
 function moss(world, i, x, y) {
   const { w, h, g, temp } = world;
+  if (Math.random() < SALT_KILLS_MOSS && eachNeighbor4(world, x, y, (j) => g[j] === SALT)) { world.set(i, ASH, 0, temp[i]); return; }
   if (temp[i] < 5 || temp[i] > 40 || Math.random() >= MOSS_GROW) return;
   if (!waterNear(world, x, y, MOSS_WATER_RADIUS)) return;
   const k = (Math.random() * 4) | 0;

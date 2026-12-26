@@ -4,12 +4,14 @@ import {
   GLAS, SALT, METL, OXYGEN, SNOW, LN2, NITR, MOLT, NA, SEED, COND, CAP, IGNITE, isAir,
   LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE, CO2, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH,
   SULF, MAGN, MOSS, MUD, SOIL, BRCK, DIAM, DICE, GOLD, LEAD, ALUM, HEAT, COOL, HEATER_TEMP, COOLER_TEMP,
-  HG, SMOKE, AMALGAM, SUGR, LITH, SPNG, TUNG, SILV, LOX,
+  HG, SMOKE, AMALGAM, SUGR, LITH, SPNG, TUNG, SILV, LOX, RUST, ACID,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
   PRESSURE_DIFFUSION, PRESSURE_DECAY, SALT_CONVECT, SALT_DIFFUSE,
 } from './elements.js';
+
+import { CLEAN_FUELS, CLEAN_FIRE } from './reactions.js';
 
 const RADIATE_EVERY = 2;
 const scratch = new Map();
@@ -283,7 +285,7 @@ const HAS_TRANSITION = new Uint8Array(256);
 for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
   SNOW, LN2, MOLT, NA, SEED, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH, SULF, MAGN, MOSS,
   MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM, CO2, NITR, HG,
-  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN]) HAS_TRANSITION[v] = 1;
+  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN, RUST, ACID]) HAS_TRANSITION[v] = 1;
 
 const HG_BOIL = 357;        // 수은 끓는점: 아말감을 달구면 수은만 날아가고 금이 남는다
 const CHAR_TEMP = 400;      // 공기 없이 달군 나무는 숯이 된다
@@ -292,8 +294,10 @@ const ETOH_BOIL = 78;
 
 // 녹은 금속의 종류(life 번호) → [굳으면 될 원소, 어는점]
 const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650],
-  [SILV, 950], [TUNG, 3400]];
-const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4, MOLT_SILV = 5, MOLT_TUNG = 6;
+  [SILV, 950], [TUNG, 3400], [RUST, 1500]];
+const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4, MOLT_SILV = 5, MOLT_TUNG = 6, MOLT_RUST = 7;
+const RUST_MELT = 1565;          // 산화철 녹는점
+const ACID_BOIL = 110;           // 묽은 염산은 약 110°C에서 통째로 끓어 날아간다(공비 혼합물)
 const GOLD_MELT = 1064, LEAD_MELT = 327, ALUM_MELT = 660, SILV_MELT = 962, TUNG_MELT = 3422;
 const LOX_BOIL = -183;          // 액체산소 끓는점(액체질소보다 13°C 높아 액체질소로 식히면 공기 속 산소가 맺힌다)
 const WAX_MELT = 60, WAX_FREEZE = 55;
@@ -380,6 +384,10 @@ function transitionOne(world, i, canIgnite, crust) {
     case ALUM: if (t >= ALUM_MELT) { g[i] = MOLT; life[i] = MOLT_ALUM; } return;
     case SILV: if (t >= SILV_MELT) { g[i] = MOLT; life[i] = MOLT_SILV; } return;
     case TUNG: if (t >= TUNG_MELT) { g[i] = MOLT; life[i] = MOLT_TUNG; } return;
+    case RUST: if (t >= RUST_MELT) { g[i] = MOLT; life[i] = MOLT_RUST; } return;
+    case ACID:
+      if (t >= ACID_BOIL && Math.random() < 0.05) { if (Math.random() < 0.8) { g[i] = STEAM; life[i] = 200; } else { g[i] = SMOKE; life[i] = 60; } }
+      return;
     case LOX: { // 끓는점 -183°C: 액체질소처럼 끓는 동안 온도가 묶인다
       const p = clamp01((t - LOX_BOIL) / 80);
       if (Math.random() < p) { g[i] = OXYGEN; life[i] = 0; temp[i] = -150; } else temp[i] = LOX_BOIL;
@@ -440,6 +448,7 @@ function igniteIfHot(world, i, t, canIgnite) {
   if (v !== NA && v !== KAL && touches(world, i, isWetter)) return;
   const [fl, ft] = FIRE_OF.get(v) ?? [100, null];
   g[i] = FIRE; life[i] = fl;
+  if (CLEAN_FUELS.has(v)) world.fireFueled[i] = CLEAN_FIRE;
   if (ft !== null) temp[i] = Math.max(t, ft);
 }
 
@@ -449,7 +458,7 @@ export function phaseTransitions(world) {
   const { tmax, tmin } = world; // diffuseTemp가 구해 둠
   const c = world.counts;
   if (tmax <= 80 && tmin >= 0.5 && c[ICE] === 0 && c[LAVA] === 0 && c[STEAM] === 0
-    && c[SNOW] === 0 && c[LN2] === 0 && c[MOLT] === 0 && c[PHOS] === 0 && c[WAX] + c[LWAX] === 0
+    && c[SNOW] === 0 && c[LN2] + c[LOX] === 0 && c[MOLT] === 0 && c[PHOS] === 0 && c[WAX] + c[LWAX] === 0
     && c[DICE] === 0 && c[HEAT] + c[COOL] === 0) return;
   const crust = [];
   // 백린(30°C)·칼륨은 상온 가까이에서도 불붙는다

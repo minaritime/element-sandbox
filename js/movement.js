@@ -2,7 +2,7 @@
 // 파이썬판의 Numba 함수(_grav_fall_njit, _flow_liquids_njit, _gas_rise_njit)와 같은 규칙.
 import {
   EMPTY, SAND, WATER, STONE, OXYGEN, STEAM, ICE, LAVA, SMOKE, OIL, GUNP, ACID,
-  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, GAS_LIST,
+  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, GAS_LIST, FREEZE_PT,
   GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir, AMBIENT_TEMP,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
   LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
@@ -285,12 +285,15 @@ export function liquidPhase(world) {
   world.tick++;
   forEachBottomUp(world, FLOWS, (i, x, y) => {
     if (world.g[i] === MUD && Math.random() > MUD_FLOW) return;
+    if (world.temp[i] < FREEZE_PT[world.g[i]]) return; // 어는점 아래에서는 굳어 흐르지 않는다
     flowLiquid(world, i, x, y);
   });
 }
 
 // ── 기체 ──────────────────────────────────────────────────────────────
 const AMBIENT_K = AMBIENT_TEMP + 273;
+/** 얼지 않은 액체인가(기포는 얼어붙은 액체를 뚫지 못한다). */
+const isFluidLiquid = (world, j) => IS_LIQUID[world.g[j]] === 1 && world.temp[j] >= FREEZE_PT[world.g[j]];
 const SMOKE_WASH = 0.3;
 function touchesWater(world, x, y) {
   const { w, h, g } = world;
@@ -317,7 +320,7 @@ function gasRiseOne(world, i, x, y) {
   // 기체 밀도는 절대온도에 반비례한다: 뜨거운 이산화황·이산화탄소는 떠올랐다가 식으면 가라앉는다
   const d = GAS_DENS[v] * AMBIENT_K / (Math.max(temp[i], -200) + 273);
   // 기체는 무거워도 액체 속에서는 거품으로 떠오른다
-  if (y > 0 && IS_LIQUID[g[i - w]]) { world.sw(i, i - w); return; }
+  if (y > 0 && isFluidLiquid(world, i - w)) { world.sw(i, i - w); return; }
   if (GAS_DENS[v] > HEAVY_GAS_DENS && d > 1) {
     // 무거운 기체(이산화탄소·이산화황·염소)는 바닥에 고였다가 천천히 공기에 섞인다
     if (Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
@@ -338,7 +341,7 @@ function gasRiseOne(world, i, x, y) {
     world.mv(i, up);
     // 수소·헬륨은 아주 가벼워 한 틱에 두 칸까지 오른다
     if (d < LIGHT_GAS_DENS && y >= 2 && g[up - w] === EMPTY) world.mv(up, up - w);
-  } else if (IS_LIQUID[above]) {
+  } else if (isFluidLiquid(world, up)) {
     world.sw(i, up); // 기포 부력: 기체가 액체를 뚫고 떠오름
   } else if (IS_GAS[above] && GAS_DENS[above] > d + GAS_SWAP_GAP) {
     world.sw(i, up); // 더 무거운 기체 위로 올라감

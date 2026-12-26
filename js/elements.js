@@ -230,7 +230,13 @@ export const COOLER_TEMP = -100;
 
 // 옆 메뉴 탭(지우개는 탭과 상관없이 맨 앞)
 /** 녹은 금속(MOLT)의 life 번호 → 굳으면 될 원소. */
-export const MOLT_SOLID = [METL, WIRE, GOLD, LEAD, ALUM, SILV, TUNG];
+export const MOLT_SOLID = [METL, WIRE, GOLD, LEAD, ALUM, SILV, TUNG, RUST];
+/** 액체가 얼어 흐르지 않게 되는 온도(실제 어는점, 수용액은 묽은 용액 기준). 없으면 얼지 않음. */
+export const FREEZE_PT = new Float32Array(256).fill(-1e9);
+for (const [v, t] of [[OIL, -20], [ACID, -30], [ETOH, -114], [HG, -39], [MUD, 0], [SYRP, -5],
+  [PERX, -25], [BLCH, -10], [NITG, 13], [LOX, -218], [LN2, -210]]) FREEZE_PT[v] = t;
+/** 종이 life 2: 아이오딘에 닿아 녹말이 검푸르게 물듦. */
+export const IODINE_STAIN = 2;
 /** 수은의 life: 금을 녹여 아말감이 되면 1. */
 export const AMALGAM = 1;
 /** 종이의 life: 물에 젖으면 1(타지 않음, 100°C 넘으면 마름). */

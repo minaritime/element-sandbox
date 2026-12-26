@@ -2,7 +2,7 @@
 // (중성자가 대부분 빠져나감), 임계량 이상이면 연쇄 반응으로 핵폭발한다.
 import {
   EMPTY, WATER, ICE, SNOW, LN2, STONE, METL, WIRE, BATT, GLAS, FIRE, SMOKE, STEAM, URAN, NEUT,
-  BRCK, DIAM, GOLD, LEAD, ALUM, IS_DEVICE, GRPH,
+  BRCK, DIAM, GOLD, LEAD, ALUM, IS_DEVICE, GRPH, LITH, HELI, HYDR, HG,
   IS_GAS, IGNITE, TEMP_MAX, EXPLOSION_PRESSURE,
   CRITICAL_MASS, NUKE_RADIUS_BASE, NUKE_RADIUS_PER_ROOT, NUKE_RADIUS_MAX,
 } from './elements.js';
@@ -130,6 +130,7 @@ export function nuclearBlast(world, cy, cx, r) {
 }
 
 /** 중성자 하나: 몇 칸 곧게 날아가다 우라늄에 닿으면 분열, 다른 물질에는 흡수된다. */
+const GOLD_TO_HG = 0.3;
 function neutronOne(world, i) {
   const { w, h, g, life } = world;
   if (life[i] <= 1) { world.set(i, EMPTY, 0); return; }
@@ -145,6 +146,8 @@ function neutronOne(world, i) {
     if (t === EMPTY) world.mv(i, k);
     else if (IS_GAS[t] === 1 || t === NEUT) world.sw(i, k);
     else if (t === LEAD || t === GRPH) return; // 납·흑연은 중성자를 되튕긴다(반사체): 다음 틱에 다른 쪽으로 날아간다
+    else if (t === LITH) { world.set(k, HELI, 0, world.temp[k]); world.set(i, HYDR, 0, world.temp[i]); return; } // ⁶Li + n → ⁴He + ³H(삼중수소)
+    else if (t === GOLD) { if (Math.random() < GOLD_TO_HG) world.set(k, HG, 0, world.temp[k]); world.set(i, EMPTY, 0); return; } // ¹⁹⁷Au + n → ¹⁹⁸Au → β붕괴 → ¹⁹⁸Hg
     else { world.set(i, EMPTY, 0); return; } // 물·벽 등에 흡수
     i = k;
   }

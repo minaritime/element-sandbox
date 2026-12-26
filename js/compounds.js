@@ -3,10 +3,11 @@
 import {
   EMPTY, WATER, STONE, WOOD, FIRE, OXYGEN, STEAM, ACID, SALT, ASH, CO2, CL2, COAL, RUST, ALUM,
   PAPR, PLNT, MOSS, SEED, MUD, SOIL, DIAM, SPRK, LAVA, MOLT, ETOH, SMOKE, IGNITE,
+  HYDR, METH, PROP, METL, MAGN, NITR, NA, KAL, LITH, PHOS, SAND, GLAS, HELI, IODINE_STAIN,
   SODA, SUGR, LIME, IODN, YEST, SYRP, PERX, BLCH, LOX, AMMO, NEON, IODV, SPNG, GRPH, TUNG, SILV, FUNG,
   IS_LIQUID, NEUTRAL_SALT, TEMP_MAX, ELEMENT_BY_ID, WET_PAPER, isAir,
 } from './elements.js';
-import { eachNeighbor4 } from './reactions.js';
+import { eachNeighbor4, CLEAN_FIRE } from './reactions.js';
 
 const SALT_LIFE = ELEMENT_BY_ID.get(SALT).initialLife;
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -14,7 +15,8 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // 베이킹소다(NaHCO₃)
 const SODA_ACID = 0.3;
 const SODA_DECOMP = 80;          // 80°C부터 분해되어 이산화탄소를 낸다(분말 소화기)
-const SODA_SPENT = 1;            // life 1 = 다 분해된 탄산나트륨
+const SODA_SPENT = 1;
+const SODA_GLASS = 800;            // life 1 = 다 분해된 탄산나트륨
 // 설탕
 const SUGAR_DISSOLVE = 0.05;
 const SUGAR_ACID = 0.1;          // 진한 산이 설탕의 물을 빼앗아 숯만 남긴다
@@ -25,7 +27,8 @@ const YEAST_FERMENT = 0.02;
 const YEAST_ALCOHOL_LIMIT = 4;   // 둘레 8칸 중 이만큼이 에탄올이면 더 발효하지 못한다(약 15% 알코올)
 // 과산화수소
 const PEROX_CATALYST = 0.3;      // 녹(산화철)·효모(카탈레이스)·은이 닿으면 빠르게 분해
-const PEROX_SELF = 0.0003;
+const PEROX_SELF = 0.00003;      // 그냥 두면 아주 천천히(몇 달) 분해된다
+const PEROX_BLEACH = 0.5;        // NaOCl + H₂O₂ → NaCl + H₂O + O₂: 표백제와 만나면 산소가 거세게 나온다
 const PEROX_HEAT = 40;           // 분해열: 데워질수록 더 빨리 분해된다
 // 생석회(CaO)
 const LIME_WATER = 0.2;
@@ -39,8 +42,10 @@ const IODINE_DEPOSIT = 45;
 // 암모니아·표백제
 const AMMONIA_ACID = 0.3;
 const AMMONIA_DISSOLVE = 0.03;   // 물에 아주 잘 녹는다
+const AMMONIA_IGNITE = 651;
 const BLEACH_ACID = 0.3;         // NaOCl + 2HCl → Cl₂ + NaCl + H₂O
 const BLEACH_KILL = 0.05;
+const BLEACH_RUST = 0.003;
 // 네온·스펀지·흑연·텅스텐·곰팡이
 export const NEON_GLOW = 40;
 const SPONGE_CAP = 12;
@@ -58,7 +63,7 @@ const FUNGUS_WATER_RADIUS = 4;
 
 const isLiving = (v) => v === PLNT || v === MOSS || v === SEED || v === YEST || v === FUNG;
 const isCatalyst = (v) => v === RUST || v === YEST || v === SILV;
-const isFuel = (v) => IGNITE[v] > 0 || v === COAL;
+const isFuel = (v) => IGNITE[v] > 0 || v === COAL || v === HYDR || v === METH || v === PROP || v === GRPH;
 const isSolidSurface = (v) => !isAir(v) && !IS_LIQUID[v];
 
 function touches(world, i, pred) {
@@ -85,7 +90,15 @@ function soda(world, i, x, y) {
     emitBeside(world, j, CO2, temp[j]); // 기체 부피가 커서 거품이 부풀어 오른다
     return true;
   });
-  if (fizz || life[i] === SODA_SPENT) return;
+  if (fizz) return;
+  // 탄산나트륨은 모래가 녹는 온도를 낮춰 800°C에서도 유리가 된다(소다석회 유리)
+  if (temp[i] >= SODA_GLASS && eachNeighbor4(world, x, y, (j) => {
+    if (g[j] !== SAND || Math.random() >= 0.05) return false;
+    world.set(j, GLAS, 0, temp[j]);
+    world.set(i, GLAS, 0, temp[i]);
+    return true;
+  })) return;
+  if (life[i] === SODA_SPENT) return;
   const p = clamp01((temp[i] - SODA_DECOMP) / 200) * 0.2;
   if (Math.random() < p && emitBeside(world, i, CO2, Math.min(temp[i], 200), true)) life[i] = SODA_SPENT;
 }
@@ -143,8 +156,8 @@ function yeast(world, i, x, y) {
   if (temp[i] < 5 || countAround(world, x, y, ETOH) >= YEAST_ALCOHOL_LIMIT) return;
   eachNeighbor4(world, x, y, (j) => {
     if (g[j] !== SYRP || Math.random() >= YEAST_FERMENT) return false;
-    const r = Math.random();             // C₆H₁₂O₆ → 2C₂H₅OH + 2CO₂
-    world.set(j, r < 0.1 ? YEST : r < 0.55 ? ETOH : CO2, 0, temp[j] + 2);
+    const r = Math.random();
+    world.set(j, r < 0.1 ? YEST : r < 0.55 ? ETOH : CO2, 0, temp[j] + 2); // C₆H₁₂O₆ → 2C₂H₅OH + 2CO₂
     return true;
   });
 }
@@ -152,11 +165,16 @@ function yeast(world, i, x, y) {
 /** 과산화수소: 천천히, 촉매가 닿거나 데워지면 빠르게 물과 산소로 분해된다(분해열로 더 빨라짐). */
 function peroxide(world, i, x, y) {
   const { temp } = world;
+  const bleached = eachNeighbor4(world, x, y, (j) => {
+    if (world.g[j] !== BLCH || Math.random() >= PEROX_BLEACH) return false;
+    world.set(j, WATER, NEUTRAL_SALT, temp[j]);
+    return true;
+  });
   let p = PEROX_SELF + clamp01((temp[i] - 50) / 100) * 0.1;
   if (touches(world, i, isCatalyst)) p = PEROX_CATALYST;
-  if (Math.random() >= p) return;
+  if (!bleached && Math.random() >= p) return;
   const t = Math.min(TEMP_MAX, temp[i] + PEROX_HEAT); // 2H₂O₂ → 2H₂O + O₂
-  world.set(i, Math.random() < 0.35 ? OXYGEN : WATER, 0, t);
+  world.set(i, bleached || Math.random() < 0.35 ? OXYGEN : WATER, 0, t);
 }
 
 /** 생석회: 물을 먹으며 뜨거워져 소석회가 되고, 소석회는 이산화탄소를 먹고 돌(석회석)로 굳는다. */
@@ -178,9 +196,26 @@ function lime(world, i, x, y) {
   });
 }
 
+/** 아이오딘(고체·증기) 공통: 알칼리 금속과 불꽃을 내며 아이오딘화물(소금), 인과 저절로 불, 종이의 녹말을 검푸르게. */
+function iodineContact(world, i, x, y) {
+  const { g, life, temp } = world;
+  return eachNeighbor4(world, x, y, (j) => {
+    const v = g[j];
+    if ((v === NA || v === KAL || v === LITH) && Math.random() < 0.2) {
+      world.set(j, SALT, SALT_LIFE, Math.min(TEMP_MAX, temp[j] + 300));
+      world.set(i, FIRE, 20, 700);
+      return true;
+    }
+    if (v === PHOS && Math.random() < 0.2) { world.set(j, FIRE, 50, 800); return true; }
+    if (v === PAPR && life[j] === 0 && Math.random() < 0.1) life[j] = IODINE_STAIN;
+    return false;
+  });
+}
+
 /** 아이오딘: 데우면 녹지 않고 보라색 증기로 승화하고, 물 한 방울이 닿으면 알루미늄과 격렬히 반응한다. */
 function iodine(world, i, x, y) {
   const { temp } = world;
+  if (iodineContact(world, i, x, y)) return;
   if (Math.random() < clamp01((temp[i] - IODINE_SUBLIME) / 150) * 0.2) { world.set(i, IODV, 0, temp[i]); return; }
   if (Math.random() >= 0.05 || !touches(world, i, (v) => v === WATER)) return;
   eachNeighbor4(world, x, y, (j) => {
@@ -192,7 +227,8 @@ function iodine(world, i, x, y) {
 }
 
 /** 아이오딘 증기: 식으면 차가운 겉면에 다시 결정으로 맺힌다. */
-function iodineVapor(world, i) {
+function iodineVapor(world, i, x, y) {
+  if (iodineContact(world, i, x, y)) return;
   if (world.temp[i] < IODINE_DEPOSIT && Math.random() < 0.05 && touches(world, i, isSolidSurface)) {
     world.set(i, IODN, 0, world.temp[i]);
   }
@@ -201,7 +237,18 @@ function iodineVapor(world, i) {
 /** 암모니아: 산과 만나 흰 염화암모늄 가루가 되고, 물에는 아주 잘 녹는다. */
 function ammonia(world, i, x, y) {
   const { g, temp } = world;
+  // 651°C 넘게 달궈지거나, 순수한 산소 속에서 불꽃을 만나면 탄다: 4NH₃ + 3O₂ → 2N₂ + 6H₂O
+  const air = touches(world, i, (v) => v === EMPTY || v === OXYGEN);
+  if ((temp[i] >= AMMONIA_IGNITE && air) || (touches(world, i, (v) => v === OXYGEN) && touches(world, i, (v) => v === FIRE))) {
+    if (Math.random() < 0.5) { world.set(i, FIRE, 8, 1000); world.fireFueled[i] = CLEAN_FIRE; } else world.set(i, Math.random() < 0.4 ? NITR : STEAM, 200, 800);
+    return;
+  }
   eachNeighbor4(world, x, y, (j) => {
+    if (g[j] === CL2 && Math.random() < AMMONIA_ACID) {   // 8NH₃ + 3Cl₂ → 6NH₄Cl + N₂: 흰 연기
+      world.set(i, SALT, SALT_LIFE, temp[i]);
+      if (Math.random() < 0.3) world.set(j, NITR, 0, temp[j]); else world.set(j, SALT, SALT_LIFE, temp[j]);
+      return true;
+    }
     if (g[j] === ACID && Math.random() < AMMONIA_ACID) {  // NH₃ + HCl → NH₄Cl
       world.set(i, SALT, SALT_LIFE, temp[i]);
       world.set(j, WATER, NEUTRAL_SALT, temp[j]);
@@ -223,6 +270,7 @@ function bleach(world, i, x, y) {
       return true;
     }
     if (isLiving(g[j]) && Math.random() < BLEACH_KILL) world.set(j, ASH, 0, temp[j]);
+    if (g[j] === METL && Math.random() < BLEACH_RUST) world.set(j, RUST, 0, temp[j]); // 표백제는 쇠를 빨리 녹슬게 한다
     return false;
   });
 }
@@ -230,19 +278,19 @@ function bleach(world, i, x, y) {
 const isFlame = (v) => v === FIRE || v === SPRK || v === LAVA || v === MOLT;
 /** 액체산소: 가연물과 불꽃이 함께 닿으면(불꽃이 가연물을 태우는 중이어도) 폭발한다. */
 function liquidOxygen(world, i, x, y) {
-  if (Math.random() >= 0.5) return;
   const fuelNear = touches(world, i, isFuel);
   const blast = eachNeighbor4(world, x, y, (j) => isFlame(world.g[j]) && (fuelNear || touches(world, j, isFuel)));
   if (blast) world.explode(y, x, 4);
 }
 
-/** 네온: 전기가 닿으면 붉게 빛나고, 그 빛이 이어진 네온을 따라 번진다. */
+/** 네온·헬륨: 전기가 닿으면 빛나고(네온 주황, 헬륨 분홍), 그 빛이 이어진 같은 기체를 따라 번진다. */
 function neon(world, i, x, y) {
   const { g, life } = world;
   if (life[i] === 0) return;
   const next = life[i] - 1;
+  const v = g[i];
   eachNeighbor4(world, x, y, (j) => {
-    if (g[j] === NEON && life[j] < next) life[j] = next;
+    if (g[j] === v && life[j] < next) life[j] = next;
     return false;
   });
   life[i] = next;
@@ -306,10 +354,10 @@ const isFungusFood = (v) => v === WOOD || v === PAPR || v === SUGR || v === SEED
 function fungus(world, i, x, y) {
   const { w, h, g, temp } = world;
   if (temp[i] > FUNGUS_DIE) { if (Math.random() < 0.05) world.set(i, ASH, 0, temp[i]); return; }
-  if (temp[i] < 0) return;
+  if (temp[i] < 0 || Math.random() >= FUNGUS_GROW) return;
+  if (!moistNear(world, x, y)) return; // 마르면 포자 상태로 쉰다
   const fed = touches(world, i, isFungusFood);
-  if (Math.random() < (fed ? FUNGUS_ROT_FED : FUNGUS_ROT)) { world.set(i, SOIL, 0, temp[i]); return; }
-  if (Math.random() >= FUNGUS_GROW || !moistNear(world, x, y)) return;
+  if (Math.random() < (fed ? FUNGUS_ROT_FED : FUNGUS_ROT) / FUNGUS_GROW) { world.set(i, SOIL, 0, temp[i]); return; }
   const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][(Math.random() * 4) | 0];
   const nx = x + dx, ny = y + dy;
   if (nx < 0 || nx >= w || ny < 0 || ny >= h) return;
@@ -317,10 +365,59 @@ function fungus(world, i, x, y) {
   if (isFungusFood(g[j])) world.set(j, FUNG, 0, temp[j]);
 }
 
+const RUST_H2_TEMP = 500;        // Fe₂O₃ + 3H₂ → 2Fe + 3H₂O
+const SMELT_TEMP = 1000;         // 2Fe₂O₃ + 3C → 4Fe + 3CO₂ (용광로)
+const MG_THERMITE = 900;         // Fe₂O₃ + 3Mg → 2Fe + 3MgO
+const isCarbon = (v) => v === COAL || v === GRPH;
+
+/** 녹(산화철): 달군 채 수소를 만나면 쇠로, 숯·흑연과 1000°C 넘으면 쇳물로(제련), 마그네슘과는 테르밋. */
+function rust(world, i, x, y) {
+  const { g, temp } = world;
+  const t = temp[i];
+  if (t < RUST_H2_TEMP) return;
+  eachNeighbor4(world, x, y, (j) => {
+    const v = g[j];
+    if (v === HYDR && Math.random() < 0.1) { world.set(i, METL, 0, t); world.set(j, STEAM, 200, t); return true; }
+    if (t >= SMELT_TEMP && isCarbon(v) && Math.random() < 0.05) {
+      world.set(i, MOLT, 0, Math.max(t, 1600));
+      world.set(j, CO2, 0, t);
+      return true;
+    }
+    if (t >= MG_THERMITE && v === MAGN && Math.random() < 0.3) {
+      world.set(i, MOLT, 0, 2500);
+      world.set(j, ASH, 0, 2500);
+      return true;
+    }
+    return false;
+  });
+}
+
+const STEAM_IRON_TEMP = 600;     // 3Fe + 4H₂O → Fe₃O₄ + 4H₂ (달군 쇠에 수증기)
+const WATER_GAS_TEMP = 900;      // C + H₂O → CO + H₂ (달군 숯에 수증기, 수성 가스)
+/** 수증기: 달군 쇠를 녹슬게 하며 수소를 내고, 벌겋게 달군 숯·흑연과는 수소를 만든다. */
+function steam(world, i, x, y) {
+  const { g, temp } = world;
+  eachNeighbor4(world, x, y, (j) => {
+    const v = g[j];
+    if (v === METL && temp[j] >= STEAM_IRON_TEMP && Math.random() < 0.05) {
+      world.set(j, RUST, 0, temp[j]);
+      world.set(i, HYDR, 0, temp[i]);
+      return true;
+    }
+    if (isCarbon(v) && temp[j] >= WATER_GAS_TEMP && Math.random() < 0.1) {
+      world.set(i, HYDR, 0, temp[j]);
+      if (Math.random() < 0.3) world.set(j, CO2, 0, temp[j]);
+      return true;
+    }
+    return false;
+  });
+}
+
 const HANDLERS = new Map([
   [SODA, soda], [SUGR, sugar], [SYRP, syrup], [YEST, yeast], [PERX, peroxide], [LIME, lime],
   [IODN, iodine], [IODV, iodineVapor], [AMMO, ammonia], [BLCH, bleach], [LOX, liquidOxygen],
-  [NEON, neon], [SPNG, sponge], [GRPH, graphite], [TUNG, tungsten], [FUNG, fungus],
+  [NEON, neon], [HELI, neon], [SPNG, sponge], [GRPH, graphite], [TUNG, tungsten], [FUNG, fungus],
+  [RUST, rust], [STEAM, steam],
 ]);
 const ACTIVE = new Uint8Array(256);
 for (const v of HANDLERS.keys()) ACTIVE[v] = 1;
