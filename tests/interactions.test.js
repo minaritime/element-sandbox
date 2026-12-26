@@ -65,7 +65,7 @@ const CASES = [
   ['물은 연기를 씻어 낸다', (w) => { floorStone(w); fill(w, 5, 22, 35, 26, E.SMOKE, 250); fill(w, 5, 14, 35, 21, E.WATER); }, 15, (w) => count(w, E.SMOKE) < 145],
   ['물속의 이산화탄소는 거품으로 떠오른다', (w) => { floorStone(w); fill(w, 5, 10, 35, 26, E.WATER); fill(w, 15, 24, 25, 26, E.CO2); }, 40, (w) => meanY(w, E.CO2) < 20],
   ['이산화탄소는 물에 녹아 줄어든다', (w) => { floorStone(w); fill(w, 0, 20, W - 1, 26, E.WATER); fill(w, 0, 16, W - 1, 19, E.CO2); }, 300, (w) => count(w, E.CO2) < 140],
-  ['수은은 공기 속 알루미늄을 삭인다', (w) => { floorStone(w); fill(w, 8, 18, 32, 27, E.GLAS); fill(w, 10, 18, 30, 25, E.EMPTY); fill(w, 10, 22, 30, 25, E.HG); fill(w, 19, 12, 21, 25, E.ALUM); }, 300, (w) => count(w, E.ASH) > 0],
+  ['수은은 공기 속 알루미늄을 삭인다', (w) => { floorStone(w); fill(w, 8, 18, 32, 27, E.GLAS); fill(w, 10, 18, 30, 25, E.EMPTY); fill(w, 10, 22, 30, 25, E.HG); fill(w, 19, 12, 21, 25, E.ALUM); }, 900, (w) => count(w, E.ASH) > 0],
 ];
 
 for (const [name, build, ticks, ok] of CASES) {

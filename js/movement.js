@@ -2,7 +2,7 @@
 // 파이썬판의 Numba 함수(_grav_fall_njit, _flow_liquids_njit, _gas_rise_njit)와 같은 규칙.
 import {
   EMPTY, SAND, WATER, STONE, OXYGEN, STEAM, ICE, LAVA, SMOKE, OIL, GUNP, ACID,
-  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, METH, CL2, SO2, HELI,
+  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, GAS_LIST,
   GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir, AMBIENT_TEMP,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
   LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
@@ -276,8 +276,8 @@ export function flowLiquid(world, i0, x0, y0) {
 }
 
 const FLOWS = new Uint8Array(256);
-FLOWS[WATER] = 1; FLOWS[OIL] = 1; FLOWS[LAVA] = 1; FLOWS[LN2] = 1; FLOWS[MOLT] = 1;
-FLOWS[ETOH] = 1; FLOWS[HG] = 1; FLOWS[MUD] = 1; FLOWS[LWAX] = 1;
+// 산은 부식 반응과 함께 reactions에서 흐른다
+for (let v = 0; v < 256; v++) FLOWS[v] = IS_LIQUID[v] && v !== ACID ? 1 : 0;
 const MUD_FLOW = 0.35; // 진흙은 끈적해서 가끔만 흐른다
 
 /** 물·기름·용암 흐름(산은 부식 반응과 함께 reactions에서 처리). */
@@ -394,7 +394,7 @@ export function gasPhase(world) {
   world.tick++;
   const { w, g, stamp } = world;
   const c = world.counts;
-  if (c[OXYGEN] + c[STEAM] + c[SMOKE] + c[HYDR] + c[NITR] + c[CO2] + c[METH] + c[CL2] + c[SO2] + c[HELI] === 0) return;
+  if (GAS_LIST.every((v) => c[v] === 0)) return;
   for (let y = world.rowMin; y <= world.rowMax; y++) {
     const ns = awakeSpans(world, y, spans);
     for (let s = 0; s < ns; s++) for (let x = spans[s * 2], xe = spans[s * 2 + 1]; x < xe; x++) {

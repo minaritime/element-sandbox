@@ -1,14 +1,17 @@
 // 전기: 배터리 → 도체(구리선·금속·소금물)로 한 방향 스파크, 금속 저항열, 배터리 방전.
 import {
-  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, PAPR, IS_CONDUCTOR,
+  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, PAPR, TUNG, NEON, IS_CONDUCTOR,
   SALT_CONDUCT_MIN, SALT_CONDUCT_FULL, SALT_JOULE_HEAT, RESIST_HEAT_MAX, TEMP_MAX,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
+import { NEON_GLOW } from './compounds.js';
 
 const SPARK_LIFE = 4;
 const CONDUCTOR_COOLDOWN = 8;
 const WATER_COOLDOWN = 26; // 물은 덩어리라 짧으면 웅덩이 전체가 스파크로 뒤덮인다
 const OIL_SPARK_IGNITE = 0.05;
+const TUNG_HEAT = 700;      // 텅스텐은 저항이 커서 전류가 지나가면 하얗게 달아오른다(필라멘트)
+const TUNG_GLOW_MAX = 2700;
 
 /** 그 칸이 지금 전기를 받을 수 있는 도체인가. 담수는 절연체, 소금물은 농도에 비례. */
 function conducts(world, j) {
@@ -50,6 +53,7 @@ function sparkOne(world, i) {
     if ((nv === METL || nv === LEAD) && temp[j] < RESIST_HEAT_MAX) temp[j] = Math.min(RESIST_HEAT_MAX, temp[j] + 45);
     // 전기 불꽃이 기름 증기에 불을 붙인다
     if ((nv === OIL || nv === ETOH || nv === PAPR) && Math.random() < OIL_SPARK_IGNITE) world.set(j, FIRE, 80);
+    if (nv === NEON) life[j] = NEON_GLOW; // 전기가 닿은 네온은 빛난다
     if (!propagated && conducts(world, j)) { energize(world, j); propagated = true; }
     return false;
   });
@@ -68,6 +72,7 @@ function sparkOne(world, i) {
   } else {
     g[i] = IS_CONDUCTOR[origin] ? origin : WIRE;
     life[i] = CONDUCTOR_COOLDOWN;
+    if (origin === TUNG && temp[i] < TUNG_GLOW_MAX) temp[i] = Math.min(TUNG_GLOW_MAX, temp[i] + TUNG_HEAT);
   }
 }
 

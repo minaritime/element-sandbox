@@ -7,10 +7,11 @@ import {
 import { electricityPhase } from './electricity.js';
 import { chemistryPhase } from './chemistry.js';
 import { materialsPhase } from './materials.js';
+import { compoundsPhase } from './compounds.js';
 import { nuclearPhase } from './nuclear.js';
 import { diffuseTemp, phaseTransitions, diffusePressure, diffuseSalinity } from './thermal.js';
 import { snapshot, updateAwake } from './chunks.js';
-import { LAVA, MOLT, GUNP, ACID, TNT, BATT } from './elements.js';
+import { LAVA, MOLT, GUNP, ACID, TNT, BATT, NITG } from './elements.js';
 
 /** 원소별 칸 수와, 무언가 들어 있는 행의 범위(빈 행은 모든 단계가 건너뜀). */
 function countElements(world) {
@@ -47,12 +48,13 @@ const PHASES = [
   ['gas', gasPhase, always],                               // 2: 기체 상승
   ['hydrogen', hydrogenPhase, always],                     //    수소 연소(웹판 추가)
   ['fire', firePhase, always],                             // 3: 불
-  ['explosives', explosivesPhase, (c) => c[TNT] > 0 || c[BATT] > 0], // 4: TNT·배터리 폭발
+  ['explosives', explosivesPhase, (c) => c[TNT] + c[BATT] + c[NITG] > 0], // 4: TNT·배터리·니트로글리세린 폭발
   ['electricity', electricityPhase, always],               // 5: 전기
   ['gunpowderIgnite', gunpowderIgnitePhase, (c) => c[GUNP] > 0], // 6: 화약 점화
   ['plant', plantPhase, always],                           // 7: 식물
   ['chemistry', chemistryPhase, always],                   //    나트륨·시멘트·씨앗·녹·테르밋(웹판 추가)
   ['materials', materialsPhase, always],                   //    염소·흙·이끼·에탄올·장치(12/26)
+  ['compounds', compoundsPhase, always],                   //    베이킹소다·설탕·효모·생석회·네온 등(12/26 셋째)
   ['nuclear', nuclearPhase, always],                       //    중성자·핵분열(웹판 추가)
   ['heat', diffuseTemp, always],                           // 8: 열·상변화·압력·염분
   ['transitions', phaseTransitions, always],

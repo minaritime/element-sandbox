@@ -3,7 +3,7 @@ import {
   EMPTY, WATER, ICE, STONE, WOOD, ACID, SALT, HYDR, FIRE, SOIL, MUD, MOSS, MAGN, ETOH, NA, KAL,
   CL2, SO2, BRCK, CLNE, VOID, SPRK, NEUT, IS_DEVICE, ELEMENT_BY_ID, TEMP_MAX,
   STEAM, PHOS, METL, SEED, ASH, SMOKE, OXYGEN, GOLD, ALUM, HG, RUST, MOLT, CO2,
-  IS_GRAV, IS_LIQUID, IS_GAS, AMALGAM, PAPR, WET_PAPER,
+  IS_GRAV, IS_LIQUID, IS_GAS, AMALGAM, PAPR, WET_PAPER, FUNG, YEST,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
 
@@ -51,7 +51,7 @@ function acidGas(world, i, x, y) {
       world.set(i, EMPTY, 0, temp[i]);
       return true;
     }
-    if ((v === MOSS || v === SEED) && Math.random() < TOXIC_KILL) { // 이끼·씨앗도 말려 죽인다
+    if ((v === MOSS || v === SEED || v === FUNG || v === YEST) && Math.random() < TOXIC_KILL) { // 이끼·씨앗·곰팡이·효모도 죽인다
       world.set(j, ASH, 0, temp[j]);
       return false;
     }

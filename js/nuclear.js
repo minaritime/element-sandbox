@@ -2,7 +2,7 @@
 // (중성자가 대부분 빠져나감), 임계량 이상이면 연쇄 반응으로 핵폭발한다.
 import {
   EMPTY, WATER, ICE, SNOW, LN2, STONE, METL, WIRE, BATT, GLAS, FIRE, SMOKE, STEAM, URAN, NEUT,
-  BRCK, DIAM, GOLD, LEAD, ALUM, IS_DEVICE,
+  BRCK, DIAM, GOLD, LEAD, ALUM, IS_DEVICE, GRPH,
   IS_GAS, IGNITE, TEMP_MAX, EXPLOSION_PRESSURE,
   CRITICAL_MASS, NUKE_RADIUS_BASE, NUKE_RADIUS_PER_ROOT, NUKE_RADIUS_MAX,
 } from './elements.js';
@@ -144,7 +144,7 @@ function neutronOne(world, i) {
     if (t === URAN) { world.set(i, EMPTY, 0); fission(world, k); return; }
     if (t === EMPTY) world.mv(i, k);
     else if (IS_GAS[t] === 1 || t === NEUT) world.sw(i, k);
-    else if (t === LEAD) return; // 납은 중성자를 되튕긴다(반사체): 다음 틱에 다른 쪽으로 날아간다
+    else if (t === LEAD || t === GRPH) return; // 납·흑연은 중성자를 되튕긴다(반사체): 다음 틱에 다른 쪽으로 날아간다
     else { world.set(i, EMPTY, 0); return; } // 물·벽 등에 흡수
     i = k;
   }

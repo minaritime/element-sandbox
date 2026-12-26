@@ -4,7 +4,7 @@ import {
   GLAS, SALT, METL, OXYGEN, SNOW, LN2, NITR, MOLT, NA, SEED, COND, CAP, IGNITE, isAir,
   LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE, CO2, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH,
   SULF, MAGN, MOSS, MUD, SOIL, BRCK, DIAM, DICE, GOLD, LEAD, ALUM, HEAT, COOL, HEATER_TEMP, COOLER_TEMP,
-  HG, SMOKE, AMALGAM,
+  HG, SMOKE, AMALGAM, SUGR, LITH, SPNG, TUNG, SILV, LOX,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
@@ -282,7 +282,8 @@ function onBorder(world, i) {
 const HAS_TRANSITION = new Uint8Array(256);
 for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
   SNOW, LN2, MOLT, NA, SEED, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH, SULF, MAGN, MOSS,
-  MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM, CO2, NITR, HG]) HAS_TRANSITION[v] = 1;
+  MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM, CO2, NITR, HG,
+  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN]) HAS_TRANSITION[v] = 1;
 
 const HG_BOIL = 357;        // 수은 끓는점: 아말감을 달구면 수은만 날아가고 금이 남는다
 const CHAR_TEMP = 400;      // 공기 없이 달군 나무는 숯이 된다
@@ -290,9 +291,11 @@ const RUBBER_PYRO = 300;    // 공기 없이 달군 고무는 기름으로 분�
 const ETOH_BOIL = 78;
 
 // 녹은 금속의 종류(life 번호) → [굳으면 될 원소, 어는점]
-const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650]];
-const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4;
-const GOLD_MELT = 1064, LEAD_MELT = 327, ALUM_MELT = 660;
+const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650],
+  [SILV, 950], [TUNG, 3400]];
+const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4, MOLT_SILV = 5, MOLT_TUNG = 6;
+const GOLD_MELT = 1064, LEAD_MELT = 327, ALUM_MELT = 660, SILV_MELT = 962, TUNG_MELT = 3422;
+const LOX_BOIL = -183;          // 액체산소 끓는점(액체질소보다 13°C 높아 액체질소로 식히면 공기 속 산소가 맺힌다)
 const WAX_MELT = 60, WAX_FREEZE = 55;
 const DICE_SUBLIME = -78.5;       // 드라이아이스 승화점
 const DICE_SUBLIME_RANGE = 10;    // 승화점보다 이만큼 데워지면 반드시 승화
@@ -375,6 +378,16 @@ function transitionOne(world, i, canIgnite, crust) {
     case GOLD: if (t >= GOLD_MELT) { g[i] = MOLT; life[i] = MOLT_GOLD; } return;
     case LEAD: if (t >= LEAD_MELT) { g[i] = MOLT; life[i] = MOLT_LEAD; } return;
     case ALUM: if (t >= ALUM_MELT) { g[i] = MOLT; life[i] = MOLT_ALUM; } return;
+    case SILV: if (t >= SILV_MELT) { g[i] = MOLT; life[i] = MOLT_SILV; } return;
+    case TUNG: if (t >= TUNG_MELT) { g[i] = MOLT; life[i] = MOLT_TUNG; } return;
+    case LOX: { // 끓는점 -183°C: 액체질소처럼 끓는 동안 온도가 묶인다
+      const p = clamp01((t - LOX_BOIL) / 80);
+      if (Math.random() < p) { g[i] = OXYGEN; life[i] = 0; temp[i] = -150; } else temp[i] = LOX_BOIL;
+      return;
+    }
+    case OXYGEN: // -183°C보다 차가우면 액체산소로 맺힌다
+      if (t < LOX_BOIL - 1 && Math.random() < 0.2) { g[i] = LOX; life[i] = 0; }
+      return;
     case DICE: { // 드라이아이스는 녹지 않고 바로 이산화탄소 기체가 된다
       const p = clamp01((t - DICE_SUBLIME) / DICE_SUBLIME_RANGE);
       temp[i] = DICE_SUBLIME;

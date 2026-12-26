@@ -1,12 +1,15 @@
 // 격자를 ImageData로 그린다. 일반 보기: 바탕색 + 그레인 + 소금물 색 + 배터리 잔량 + 백열.
 import {
   COLOR_R, COLOR_G, COLOR_B, EMPTY, WATER, BATT, MOLT, BATTERY_CHARGE, HG, AMALGAM, PAPR, WET_PAPER,
+  NEON, SPNG,
   VIEW_PRESSURE, VIEW_TEMP, VIEW_LIFE,
 } from './elements.js';
 import { FLASH_TICKS } from './nuclear.js';
+import { NEON_GLOW } from './compounds.js';
 
 const BRINE = [170, 200, 210];
-const MOLT_TINT = [null, null, [255, 214, 90], [190, 194, 206], [214, 218, 228]];
+const MOLT_TINT = [null, null, [255, 214, 90], [190, 194, 206], [214, 218, 228], [236, 240, 248], [255, 246, 228]];
+const NEON_LIGHT = [255, 72, 36]; // 네온사인의 주황빛 빨강
 const AMALGAM_TINT = [222, 206, 150]; // 금이 녹은 수은은 금빛이 돈다
 const GLOW = [255, 230, 170];
 const GLOW_T0 = 400, GLOW_T1 = 1400;
@@ -31,6 +34,12 @@ function renderNormal(world, px) {
       r = AMALGAM_TINT[0] + n; gg = AMALGAM_TINT[1] + n; b = AMALGAM_TINT[2] + n;
     } else if (v === PAPR && life[i] === WET_PAPER) {
       r *= 0.78; gg *= 0.8; b *= 0.84; // 젖은 종이는 어둡게
+    } else if (v === NEON && life[i] > 0) {
+      const k = Math.min(1, (life[i] / NEON_GLOW) * 1.5);
+      r = r * (1 - k) + NEON_LIGHT[0] * k; gg = gg * (1 - k) + NEON_LIGHT[1] * k; b = b * (1 - k) + NEON_LIGHT[2] * k;
+    } else if (v === SPNG && life[i] > 0) {
+      const d = 1 - 0.4 * Math.min(1, life[i] / 12); // 물을 머금은 스펀지는 짙어진다
+      r *= d; gg *= d; b *= d;
     } else if (v === BATT) {
       const dim = 0.3 + 0.7 * Math.min(1, life[i] / BATTERY_CHARGE);
       r *= dim; gg *= dim; b *= dim;
