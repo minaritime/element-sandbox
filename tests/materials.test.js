@@ -128,3 +128,38 @@ test('메테인은 불씨를 만나면 타서 이산화탄소와 수증기가 �
   assert.ok(count(w, E.METH) < 100, `메테인 ${count(w, E.METH)}`);
   assert.ok(count(w, E.CO2) + count(w, E.STEAM) > 5);
 });
+
+test('뜨거운 이산화황은 떠오르고, 식으면 가라앉는다', () => {
+  const hot = mk();
+  fill(hot, 15, 20, 25, 24, E.SO2, 0, 700);
+  run(hot, 8);
+  assert.ok(meanY(hot, E.SO2) < 20, `뜨거운 이산화황 ${meanY(hot, E.SO2)}`);
+  const cold = mk();
+  fill(cold, 15, 10, 25, 14, E.SO2, 0, 20);
+  run(cold, 30);
+  assert.ok(meanY(cold, E.SO2) > 20, `식은 이산화황 ${meanY(cold, E.SO2)}`);
+});
+
+test('물속에서도 마그네슘은 끝까지 타고 나무 불은 꺼진다', () => {
+  const left = (fuel) => {
+    const w = mk();
+    fill(w, 0, 27, W - 1, H - 1, E.STONE);
+    fill(w, 2, 25, 37, 26, fuel);
+    fill(w, 0, 15, W - 1, 24, E.WATER);
+    fill(w, 0, 25, 1, 26, E.FIRE, null, 900);
+    run(w, 400);
+    return count(w, fuel);
+  };
+  assert.ok(left(E.MAGN) < 20, `남은 마그네슘 ${left(E.MAGN)}`);
+  assert.ok(left(E.WOOD) > 60, '나무는 물에 잠겨 타지 않아야 한다');
+});
+
+test('드라이아이스가 승화하면 부피가 늘어난다', () => {
+  const w = mk();
+  fill(w, 0, 27, W - 1, H - 1, E.STONE);
+  fill(w, 10, 22, 30, 26, E.DICE);
+  const before = count(w, E.DICE);
+  run(w, 150);
+  const used = before - count(w, E.DICE);
+  assert.ok(used > 0 && count(w, E.CO2) > used * 2, `쓴 드라이아이스 ${used}, CO2 ${count(w, E.CO2)}`);
+});

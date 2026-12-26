@@ -2,8 +2,8 @@
 // 파이썬판의 Numba 함수(_grav_fall_njit, _flow_liquids_njit, _gas_rise_njit)와 같은 규칙.
 import {
   EMPTY, SAND, WATER, STONE, OXYGEN, STEAM, ICE, LAVA, SMOKE, OIL, GUNP, ACID,
-  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX,
-  GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir,
+  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, METH, CL2, SO2, HELI,
+  GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir, AMBIENT_TEMP,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
   LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
 } from './elements.js';
@@ -290,6 +290,7 @@ export function liquidPhase(world) {
 }
 
 // ── 기체 ──────────────────────────────────────────────────────────────
+const AMBIENT_K = AMBIENT_TEMP + 273;
 const CO2_FADE = 0.0006;  // 이산화탄소가 공기에 섞여 사라질 확률(바닥에 오래 고인다)
 const NITR_FADE = 0.008;  // 데워진 질소는 공기(78%가 질소)에 섞여 사라진다
 const NITR_RISE = 0.5;
@@ -305,8 +306,9 @@ function gasRiseOne(world, i, x, y) {
     life[i]--;
     if (life[i] === 0) { g[i] = EMPTY; return; }
   }
-  const d = GAS_DENS[v];
-  if (d > HEAVY_GAS_DENS) {
+  // 기체 밀도는 절대온도에 반비례한다: 뜨거운 이산화황·이산화탄소는 떠올랐다가 식으면 가라앉는다
+  const d = GAS_DENS[v] * AMBIENT_K / (Math.max(temp[i], -200) + 273);
+  if (GAS_DENS[v] > HEAVY_GAS_DENS && d > 1) {
     // 무거운 기체(이산화탄소·이산화황·염소)는 바닥에 고였다가 천천히 공기에 섞인다
     if (Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
     heavySink(world, i, x, y, d);
@@ -346,7 +348,23 @@ function heavySink(world, i, x, y, d) {
     if (IS_GAS[b] && GAS_DENS[b] < d - GAS_SWAP_GAP) { world.sw(i, dn); return; } // 더 가벼운 기체 아래로
     if (gasSideways(world, i, x, y + 1, dir)) return;
   }
-  if (Math.random() < 0.5) gasSideways(world, i, x, y, dir); // 바닥을 따라 퍼진다
+  // 바닥을 따라 액체처럼 낮은 곳으로 흘러간다
+  if (!heavyFlow(world, i, x, y, dir)) heavyFlow(world, i, x, y, -dir);
+}
+
+const HEAVY_FLOW_RANGE = 3;
+/** 같은 행에서 dir 쪽으로 빈칸이 이어지는 만큼(최대 HEAVY_FLOW_RANGE) 옮긴다. */
+function heavyFlow(world, i, x, y, dir) {
+  const { w, g } = world;
+  let k = i;
+  for (let s = 1; s <= HEAVY_FLOW_RANGE; s++) {
+    const nx = x + dir * s;
+    if (nx < 0 || nx >= w || g[y * w + nx] !== EMPTY) break;
+    k = y * w + nx;
+  }
+  if (k === i) return false;
+  world.mv(i, k);
+  return true;
 }
 
 /** 행 yy의 양옆 빈칸으로 옮긴다(먼저 dir 쪽). 옮겼으면 true. */
@@ -366,7 +384,7 @@ export function gasPhase(world) {
   world.tick++;
   const { w, g, stamp } = world;
   const c = world.counts;
-  if (c[OXYGEN] + c[STEAM] + c[SMOKE] + c[HYDR] + c[NITR] + c[CO2] === 0) return;
+  if (c[OXYGEN] + c[STEAM] + c[SMOKE] + c[HYDR] + c[NITR] + c[CO2] + c[METH] + c[CL2] + c[SO2] + c[HELI] === 0) return;
   for (let y = world.rowMin; y <= world.rowMax; y++) {
     const ns = awakeSpans(world, y, spans);
     for (let s = 0; s < ns; s++) for (let x = spans[s * 2], xe = spans[s * 2 + 1]; x < xe; x++) {

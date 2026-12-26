@@ -1,41 +1,13 @@
 // 프리셋: 화면을 지우고 여러 반응을 한눈에 볼 수 있는 장면을 만든다(400×300 격자 기준).
 import {
   EMPTY, SAND, WATER, STONE, WOOD, FIRE, ICE, LAVA, TNT, WIRE, BATT, OIL, GUNP, ACID,
-  PLNT, GLAS, METL, ASH, LN2, CO2, NA, SEED, THRM, URAN, AMBIENT_TEMP, ELEMENT_BY_ID,
+  PLNT, GLAS, METL, ASH, LN2, CO2, NA, SEED, THRM, URAN, AMBIENT_TEMP,
   SNOW, SALT, HYDR, OXYGEN, CEMT, MOLT, NEUT, COAL,
 } from './elements.js';
 import { wakeAll } from './chunks.js';
 
-const SALTY = 220;  // 진한 소금물의 염분(life, 최대 255)
-
-/** 사각형 [x0,x1) × [y0,y1)을 한 원소로 채운다. opts.life·opts.temp로 기본값을 바꾼다. */
-function rect(world, x0, y0, x1, y1, v, opts = {}) {
-  const e = ELEMENT_BY_ID.get(v);
-  const life = opts.life ?? e.initialLife;
-  const temp = opts.temp ?? e.defaultTemp;
-  const xa = Math.max(0, x0), xb = Math.min(world.w, x1);
-  const ya = Math.max(0, y0), yb = Math.min(world.h, y1);
-  for (let y = ya; y < yb; y++) {
-    for (let x = xa; x < xb; x++) {
-      if (opts.sparse && Math.random() < opts.sparse) continue;
-      world.set(y * world.w + x, v, life, temp);
-    }
-  }
-}
-
-/** 위가 열린 그릇(바닥과 양 벽, 두께 t). 안쪽은 x0+t..x1-t, 바닥 위까지. */
-function cup(world, x0, y0, x1, y1, v, t = 3) {
-  rect(world, x0, y0, x0 + t, y1, v);
-  rect(world, x1 - t, y0, x1, y1, v);
-  rect(world, x0, y1 - t, x1, y1, v);
-}
-
-function line(world, x0, y0, x1, y1, v, t = 2) {
-  if (y0 === y1) rect(world, Math.min(x0, x1), y0, Math.max(x0, x1) + 1, y0 + t, v);
-  else rect(world, x0, Math.min(y0, y1), x0 + t, Math.max(y0, y1) + 1, v);
-}
-
-const floor = (world, top = 285) => rect(world, 0, top, world.w, world.h, STONE);
+import { SALTY, rect, cup, line, floor } from './preset-kit.js';
+import * as more from './presets-more.js';
 
 function volcano(world) {
   floor(world, 275);
@@ -349,15 +321,19 @@ function criticalMass(world) {
 const GROUPS = [
   ['열과 상태 변화', [
     ['소금물은 안 언다', saltNoFreeze], ['액체질소', liquidNitrogen], ['눈과 소금', snowAndSalt],
-    ['유리 만들기', glassMaking], ['쇳물 주조', metalCasting],
+    ['유리 만들기', glassMaking], ['쇳물 주조', metalCasting], ['녹는점 비교', more.meltingPoints],
   ]],
+  ['무게와 밀도', [['기체의 무게', more.gasLayers], ['액체 밀도 탑', more.liquidTower]]],
   ['불과 폭발', [
     ['산불과 소화', forestFire], ['기름 화재', oilFire], ['폭발 연쇄', chainExplosion],
-    ['젖은 화약', wetGunpowder], ['수소 폭발', hydrogenBlast],
+    ['젖은 화약', wetGunpowder], ['수소 폭발', hydrogenBlast], ['탄광 가스 폭발', more.mineMethane],
+    ['마그네슘과 물', more.magnesiumWater], ['드라이아이스와 촛불', more.candlesDryIce],
+    ['수소와 헬륨', more.hydrogenHelium],
   ]],
   ['화학 반응', [
     ['산의 반응', acidLab], ['나트륨과 물', sodiumWater], ['테르밋', thermite],
-    ['시멘트 굳히기', cementSetting], ['녹슬기', rusting],
+    ['시멘트 굳히기', cementSetting], ['녹슬기', rusting], ['나트륨·칼륨과 염소', more.alkaliChlorine],
+    ['물속의 인', more.phosphorusJar], ['염소 가스 누출', more.chlorineLeak],
   ]],
   ['전기', [
     ['전기 회로', circuit], ['맹물과 소금물', freshVsSalt], ['달아오르는 쇠막대', glowingMetal],
@@ -366,6 +342,7 @@ const GROUPS = [
   ['자연', [
     ['화산과 바다', volcano], ['빙하와 용암', glacierLava], ['정원', garden], ['비 오는 들판', rainyField],
   ]],
+  ['장치', [['끝없는 폭포', more.endlessFalls]]],
   ['핵', [['핵대피소', nuclearShelter], ['임계량', criticalMass]]],
 ];
 

@@ -199,6 +199,9 @@ export function acidPhase(world) {
 
 // ── 수소·메탄(가연성 기체) ────────────────────────────────────────────
 const H2_O2_BLAST_PROB = 0.3;
+const WATER_SPLIT_FIRE_TEMP = 2400;
+const SULF_TO_SO2 = 0.6;
+const SO2_BURN_TEMP = 600; // 막 나온 이산화황: 잠깐 떠올랐다가 식으면 가라앉는다 // 타는 황 칸이 불꽃 대신 바로 이산화황이 되는 몫 // 이보다 뜨거운 불은 물을 수소와 산소로 가른다
 const METH_IGNITE_TEMP = 580;
 /** 불·용암·전기에 닿거나 자연발화점을 넘은 수소·메탄이 순식간에 탄다. */
 export function hydrogenPhase(world) {
@@ -224,9 +227,9 @@ export function hydrogenPhase(world) {
     else if (r < 0.75) world.set(i, CO2, 0, 900);
     else world.set(i, STEAM, 200, 900);
     world.fireFueled[i] = 0;
-    // 산소와 섞인 수소·메탄, 염소와 섞인 수소는 불꽃이 아니라 폭발로 탄다
+    // 산소와 섞인 수소·메테인, 염소와 섞인 수소, 공기와 섞인 메테인(탄광 가스)은 불꽃이 아니라 폭발로 탄다
     const x = i % w, y = (i / w) | 0;
-    const blastWith = (u) => u === OXYGEN || (v === HYDR && u === CL2);
+    const blastWith = (u) => u === OXYGEN || (v === HYDR ? u === CL2 : u === EMPTY);
     if (Math.random() < H2_O2_BLAST_PROB && hasNeighbor(world, x, y, blastWith)) {
       world.explode(y, x, 2);
       continue;
@@ -237,6 +240,12 @@ export function hydrogenPhase(world) {
 }
 
 // ── 불 ────────────────────────────────────────────────────────────────
+/** 마그네슘을 태우는 불이나 2400°C 넘는 불: 물·이산화탄소로 꺼지지 않는다. */
+function isHotFire(world, i, x, y) {
+  if (world.temp[i] >= WATER_SPLIT_FIRE_TEMP) return true;
+  return world.counts[MAGN] > 0 && hasNeighbor(world, x, y, (v) => v === MAGN);
+}
+
 /** 불 하나의 이웃 반응. 꺼졌으면 true. */
 function fireNeighbors(world, i, x, y, st) {
   const { g, life, temp } = world;
@@ -252,9 +261,10 @@ function fireNeighbors(world, i, x, y, st) {
     } else if (nv === NA) {
       st.fuel = true;
       if (Math.random() < 0.10) world.set(j, FIRE, 120, 880); // 나트륨은 노란 불꽃으로 탄다
-    } else if (nv === CO2 || nv === NITR || nv === HELI || nv === CL2 || nv === SO2) {
-      // 불연성 기체가 산소를 밀어내 불을 덮는다(소화기)
-      if (Math.random() < (nv === CO2 ? 0.25 : 0.12)) { world.set(i, SMOKE, 40); return true; }
+    } else if (nv === CO2 || nv === NITR || nv === HELI) {
+      // 불연성 기체가 산소를 밀어내 불을 덮는다(소화기). 마그네슘 불은 CO₂ 속에서도 탄다
+      // (이산화황은 불을 끄지 못하고, 염소는 오히려 연소를 돕는다)
+      if (!isHotFire(world, i, x, y) && Math.random() < (nv === CO2 ? 0.25 : 0.12)) { world.set(i, SMOKE, 40); return true; }
     } else if (nv === LN2) {
       // 액체질소: 열을 빼앗고 질소로 덮어 끈다
       world.set(j, NITR, 0, -150);
@@ -272,6 +282,11 @@ function fireNeighbors(world, i, x, y, st) {
       if (r < 0.45) world.set(j, FIRE, 40, Math.max(temp[j], 900));
       else if (r < 0.60) world.set(j, SMOKE, 70);
     } else if (nv === WATER) {
+      // 마그네슘·테르밋처럼 아주 뜨거운 불은 물을 분해해 수소를 낸다(물로 못 끈다)
+      if (isHotFire(world, i, x, y)) {
+        if (Math.random() < 0.3) world.set(j, HYDR, 0, temp[i]);
+        return false;
+      }
       if (Math.random() < 0.5) {
         world.set(i, SMOKE, 60);
         if (Math.random() < 0.4) world.set(j, STEAM, 220, 105);
@@ -294,7 +309,9 @@ function fireNeighbors(world, i, x, y, st) {
     } else if (FUEL_INFO.has(nv)) {
       st.fuel = true;
       const [p, fl, ft, by] = FUEL_INFO.get(nv);
-      if (Math.random() < p && st.air) {
+      // 마그네슘은 물·이산화탄소에서도 산소를 빼앗아 탄다
+      if (Math.random() < p && (st.air || nv === MAGN)) {
+        if (nv === SULF && Math.random() < SULF_TO_SO2) { world.set(j, SO2, 0, SO2_BURN_TEMP); return false; } // S + O₂ → SO₂
         world.set(j, FIRE, fl, ft ?? Math.max(temp[j], 800));
         if (by) spawnBeside(world, j, by);
       }
@@ -310,8 +327,8 @@ const FUEL_INFO = new Map([
   [LWAX, [0.06, 120, null, 0]],
   [RUBR, [0.05, 160, null, SMOKE]],     // 고무: 검은 연기를 많이 낸다
   [ETOH, [0.40, 50, null, 0]],          // 에탄올: 연기 없이 탄다
-  [SULF, [0.12, 80, null, SO2]],        // 황: 타면서 이산화황
-  [MAGN, [0.20, 70, 3000, 0]],          // 마그네슘: 3000°C 넘는 흰 불꽃
+  [SULF, [0.05, 80, null, SO2]],        // 황: 파란 불꽃으로 천천히 타며 이산화황
+  [MAGN, [0.35, 70, 3000, 0]],          // 마그네슘: 3000°C 넘는 흰 불꽃
   [PHOS, [0.35, 50, null, SMOKE]],      // 인: 흰 연기(오산화인)
   [MOSS, [0.15, 80, null, 0]],
   [KAL, [0.15, 120, 900, 0]],

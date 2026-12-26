@@ -1,6 +1,6 @@
 // 12/26에 더한 원소의 반응: 염소·이산화황, 흙·진흙, 이끼, 마그네슘, 에탄올, 장치(복제기·블랙홀).
 import {
-  EMPTY, WATER, STONE, WOOD, ACID, SALT, HYDR, FIRE, SOIL, MUD, MOSS, MAGN, ETOH, NA, KAL,
+  EMPTY, WATER, ICE, STONE, WOOD, ACID, SALT, HYDR, FIRE, SOIL, MUD, MOSS, MAGN, ETOH, NA, KAL,
   CL2, SO2, BRCK, CLNE, VOID, SPRK, NEUT, IS_DEVICE, ELEMENT_BY_ID, TEMP_MAX,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -9,9 +9,11 @@ const GAS_TO_ACID = 0.01;      // 염소·이산화황이 물에 녹아 산이 �
 const ALKALI_SALT = 0.3;       // 나트륨·칼륨이 염소와 만나 소금이 되는 확률(2Na + Cl₂ → 2NaCl)
 const ALKALI_SALT_HEAT = 400;
 const SOIL_TO_MUD = 0.02;      // 흙이 물을 머금어 진흙이 되는 확률
-const MOSS_GROW = 0.004;
+const MOSS_GROW = 0.012;
 const MOSS_WATER_RADIUS = 3;
 const MAGN_WATER_TEMP = 400;   // 달궈진 마그네슘은 물을 분해해 수소를 낸다
+const MAGN_H2_TEMP = 900;
+const MAGN_FIRE_TEMP = 2600;
 const ETOH_MIX = 0.05;         // 에탄올과 물이 서로 섞이는 확률
 const CLONE_PROB = 0.25;
 const SALT_LIFE = ELEMENT_BY_ID.get(SALT).initialLife; // 소금 life = 물에 녹을 양
@@ -80,13 +82,19 @@ function moss(world, i, x, y) {
   if (eachNeighbor4(world, nx, ny, (q) => mossBase(g[q]))) world.set(j, MOSS, 0, temp[i]);
 }
 
-/** 달궈진 마그네슘 + 물 → 수소(Mg + 2H₂O → Mg(OH)₂ + H₂): 마그네슘 불은 물로 못 끈다. */
+/** 달궈지거나 불붙은 마그네슘 + 물·얼음 → 수소(Mg + 2H₂O → Mg(OH)₂ + H₂): 마그네슘 불은 물로 못 끈다. */
 function magnesium(world, i, x, y) {
   const { g, temp } = world;
-  if (temp[i] < MAGN_WATER_TEMP) return;
+  // 마그네슘을 태우는 불꽃은 3000°C 가까이 유지된다
+  const hot = eachNeighbor4(world, x, y, (j) => {
+    if (g[j] !== FIRE) return false;
+    if (temp[j] < MAGN_FIRE_TEMP) temp[j] = MAGN_FIRE_TEMP;
+    return true;
+  }) || temp[i] >= MAGN_WATER_TEMP;
+  if (!hot) return;
   eachNeighbor4(world, x, y, (j) => {
-    if (g[j] !== WATER || Math.random() >= 0.3) return false;
-    world.set(j, HYDR, 0, Math.max(temp[i], 600));
+    if ((g[j] !== WATER && g[j] !== ICE) || Math.random() >= 0.3) return false;
+    world.set(j, HYDR, 0, Math.max(temp[i], MAGN_H2_TEMP)); // 뜨거운 수소는 곧바로 불붙는다
     return true;
   });
 }

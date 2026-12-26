@@ -250,6 +250,17 @@ export function diffuseTemp(world) {
 // ── 상변화 ────────────────────────────────────────────────────────────
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
+const DICE_PUSH_REACH = 60;
+/** i 위로 드라이아이스·이산화탄소 칸들을 지나 처음 나오는 빈칸(없으면 -1): 새 기체가 기체층을 밀어 올린다. */
+function emptyAbove(world, i) {
+  const { w, g } = world;
+  for (let k = 1, j = i - w; k <= DICE_PUSH_REACH && j >= 0; k++, j -= w) {
+    if (g[j] === EMPTY) return j;
+    if (g[j] !== CO2 && g[j] !== DICE) return -1;
+  }
+  return -1;
+}
+
 function touches(world, i, pred) {
   const { w, h, g } = world;
   const x = i % w, y = (i / w) | 0;
@@ -278,6 +289,9 @@ const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4;
 const GOLD_MELT = 1064, LEAD_MELT = 327, ALUM_MELT = 660;
 const WAX_MELT = 60, WAX_FREEZE = 55;
 const DICE_SUBLIME = -78.5;       // 드라이아이스 승화점
+const DICE_SUBLIME_RANGE = 10;    // 승화점보다 이만큼 데워지면 반드시 승화
+const DICE_SHRINK = 0.2;          // 한 번 승화할 때 덩어리가 한 칸 줄어드는 확률(기체 부피 약 5배)
+const DICE_GAS_TEMP = -60;
 const MUD_DRY = 100, CLAY_FIRE = 1000; // 진흙이 마르는 온도, 흙이 벽돌로 구워지는 온도
 const DIAMOND_BURN = 900;
 // 불이 붙을 때 불꽃의 수명과 온도(없으면 100, 그대로)
@@ -356,8 +370,14 @@ function transitionOne(world, i, canIgnite, crust) {
     case LEAD: if (t >= LEAD_MELT) { g[i] = MOLT; life[i] = MOLT_LEAD; } return;
     case ALUM: if (t >= ALUM_MELT) { g[i] = MOLT; life[i] = MOLT_ALUM; } return;
     case DICE: { // 드라이아이스는 녹지 않고 바로 이산화탄소 기체가 된다
-      const p = clamp01((t - DICE_SUBLIME) / 60);
-      if (Math.random() < p) { g[i] = CO2; life[i] = 0; temp[i] = -60; } else temp[i] = DICE_SUBLIME;
+      const p = clamp01((t - DICE_SUBLIME) / DICE_SUBLIME_RANGE);
+      temp[i] = DICE_SUBLIME;
+      if (Math.random() >= p) return;
+      // 고체가 기체가 되며 부피가 크게 늘어난다: 빈 옆 칸으로 이산화탄소를 뿜고 덩어리는 천천히 준다
+      const j = emptyAbove(world, i);
+      if (j < 0) return; // 위로 기체가 빠져나갈 길이 있어야 승화한다
+      world.set(j, CO2, 0, DICE_GAS_TEMP);
+      if (Math.random() < DICE_SHRINK) { g[i] = CO2; life[i] = 0; temp[i] = DICE_GAS_TEMP; }
       return;
     }
     case MUD: if (t >= MUD_DRY && Math.random() < 0.05) { g[i] = SOIL; life[i] = 0; } return;
