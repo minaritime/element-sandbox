@@ -1,6 +1,6 @@
 // 전기: 배터리 → 도체(구리선·금속·소금물)로 한 방향 스파크, 금속 저항열, 배터리 방전.
 import {
-  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR,
+  WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, IS_CONDUCTOR,
   SALT_CONDUCT_MIN, SALT_CONDUCT_FULL, SALT_JOULE_HEAT, RESIST_HEAT_MAX, TEMP_MAX,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -13,7 +13,7 @@ const OIL_SPARK_IGNITE = 0.05;
 /** 그 칸이 지금 전기를 받을 수 있는 도체인가. 담수는 절연체, 소금물은 농도에 비례. */
 function conducts(world, j) {
   const v = world.g[j];
-  if (v === WIRE || v === METL) return world.life[j] === 0;
+  if (IS_CONDUCTOR[v]) return world.life[j] === 0;
   if (v !== WATER) return false;
   const sal = world.life[j];
   if (sal < SALT_CONDUCT_MIN || world.sparkWcool[j] > 0) return false;
@@ -36,7 +36,7 @@ function coolDown(world) {
   const { g, life, sparkWcool } = world;
   for (let i = 0; i < g.length; i++) {
     const v = g[i];
-    if ((v === WIRE || v === METL) && life[i] > 0) life[i]--;
+    if (IS_CONDUCTOR[v] && life[i] > 0) life[i]--;
     if (sparkWcool[i] > 0) sparkWcool[i]--;
   }
 }
@@ -47,9 +47,9 @@ function sparkOne(world, i) {
   eachNeighbor4(world, i % w, (i / w) | 0, (j) => {
     const nv = g[j];
     // 금속은 저항열로 달궈지되 평형 온도까지만(외부 열원이 더 뜨겁게 하는 건 허용)
-    if (nv === METL && temp[j] < RESIST_HEAT_MAX) temp[j] = Math.min(RESIST_HEAT_MAX, temp[j] + 45);
+    if ((nv === METL || nv === LEAD) && temp[j] < RESIST_HEAT_MAX) temp[j] = Math.min(RESIST_HEAT_MAX, temp[j] + 45);
     // 전기 불꽃이 기름 증기에 불을 붙인다
-    if (nv === OIL && Math.random() < OIL_SPARK_IGNITE) world.set(j, FIRE, 80);
+    if ((nv === OIL || nv === ETOH) && Math.random() < OIL_SPARK_IGNITE) world.set(j, FIRE, 80);
     if (!propagated && conducts(world, j)) { energize(world, j); propagated = true; }
     return false;
   });
@@ -63,10 +63,10 @@ function sparkOne(world, i) {
     world.sparkSalt[i] = 0;
     world.sparkWcool[i] = WATER_COOLDOWN;
     temp[i] = Math.min(TEMP_MAX, temp[i] + SALT_JOULE_HEAT); // 소금물 줄열
-    // 전기분해: 전류가 지나간 소금물에서 가끔 수소 거품이 생긴다
-    if (Math.random() < ELECTROLYSIS_PROB) world.set(i, HYDR, 0, temp[i]);
+    // 전기분해: 전류가 지나간 소금물에서 가끔 수소와 염소 거품이 생긴다(2NaCl + 2H₂O → H₂ + Cl₂ + 2NaOH)
+    if (Math.random() < ELECTROLYSIS_PROB) world.set(i, Math.random() < 0.6 ? HYDR : CL2, 0, temp[i]);
   } else {
-    g[i] = origin === WIRE || origin === METL ? origin : WIRE;
+    g[i] = IS_CONDUCTOR[origin] ? origin : WIRE;
     life[i] = CONDUCTOR_COOLDOWN;
   }
 }
@@ -74,7 +74,7 @@ function sparkOne(world, i) {
 /** 회로에 연결된 배터리 덩어리 전체가 함께 닳는다(8방향 연결). */
 function drainBatteries(world) {
   const { w, h, g, life } = world;
-  const isEnergized = (j) => g[j] === SPRK || ((g[j] === WIRE || g[j] === METL) && life[j] > 0);
+  const isEnergized = (j) => g[j] === SPRK || (IS_CONDUCTOR[g[j]] === 1 && life[j] > 0);
   const seen = new Uint8Array(g.length);
   const queue = [];
   for (let i = 0; i < g.length; i++) {
@@ -107,7 +107,7 @@ function drainBatteries(world) {
 export function electricityPhase(world) {
   const { w, g, life } = world;
   const c = world.counts;
-  if (c[BATT] === 0 && c[SPRK] === 0 && c[WIRE] === 0 && c[METL] === 0) return;
+  if (c[BATT] === 0 && c[SPRK] === 0) return; // 배터리도 불꽃도 없으면 식힐 것만 남지만 쉬는 틱은 짧다
   coolDown(world);
   for (let i = 0; i < g.length; i++) {
     if (g[i] !== BATT || life[i] === 0) continue; // 방전된 배터리는 전기를 못 냄

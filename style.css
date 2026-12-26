@@ -77,9 +77,27 @@ h1 {
 }
 .hub:hover { color: var(--text); border-color: var(--btn-on-line); }
 
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  margin: 2px 0 3px;
+}
+.tabs .tab {
+  height: 22px;
+  padding: 0 1px;
+  font-size: 11.5px;
+  letter-spacing: -0.4px;
+  color: var(--muted);
+  overflow: hidden;
+}
+.tabs .tab.on { color: var(--text); font-weight: 600; }
 .palette {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 23px;
+  align-content: start;
+  min-height: calc(7 * 23px + 6 * 2px);
   gap: 2px 4px;
   margin: 2px 0 4px;
 }
@@ -146,5 +164,6 @@ button.on { background: var(--btn-on); border-color: var(--btn-on-line); }
   html, body { overflow: auto; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; }
   .sidebar { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
-  .palette { grid-template-columns: repeat(3, 1fr); }
+  .palette { grid-template-columns: repeat(3, 1fr); min-height: calc(5 * 23px + 4 * 2px); }
+  .tabs { grid-template-columns: repeat(8, 1fr); }
 }

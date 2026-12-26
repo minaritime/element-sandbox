@@ -6,6 +6,7 @@ import {
 } from './reactions.js';
 import { electricityPhase } from './electricity.js';
 import { chemistryPhase } from './chemistry.js';
+import { materialsPhase } from './materials.js';
 import { nuclearPhase } from './nuclear.js';
 import { diffuseTemp, phaseTransitions, diffusePressure, diffuseSalinity } from './thermal.js';
 import { snapshot, updateAwake } from './chunks.js';
@@ -51,6 +52,7 @@ const PHASES = [
   ['gunpowderIgnite', gunpowderIgnitePhase, (c) => c[GUNP] > 0], // 6: 화약 점화
   ['plant', plantPhase, always],                           // 7: 식물
   ['chemistry', chemistryPhase, always],
+  ['materials', materialsPhase, always],                   //    염소·흙·이끼·에탄올·장치(12/26)
   ['nuclear', nuclearPhase, always],                       //    중성자·핵분열(웹판 추가)                   //    나트륨·시멘트·씨앗·녹·테르밋(웹판 추가)
   ['heat', diffuseTemp, always],                           // 8: 열·상변화·압력·염분
   ['transitions', phaseTransitions, always],

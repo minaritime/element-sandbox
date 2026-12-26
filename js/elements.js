@@ -70,7 +70,13 @@ export const EMPTY = 0, SAND = 1, WATER = 2, STONE = 3, WOOD = 4, FIRE = 5,
   SPRK = 13, BATT = 14, OIL = 15, COAL = 16, GUNP = 17, ACID = 18, PLNT = 19,
   GLAS = 20, SALT = 21, METL = 22, ASH = 23, HYDR = 24,
   SNOW = 25, LN2 = 26, NITR = 27, CO2 = 28, NA = 29, CEMT = 30, SEED = 31, RUST = 32,
-  THRM = 33, MOLT = 34, URAN = 35, NEUT = 36;
+  THRM = 33, MOLT = 34, URAN = 35, NEUT = 36,
+  SOIL = 37, SULF = 38, MAGN = 39, KAL = 40, PHOS = 41,
+  ETOH = 42, HG = 43, MUD = 44, LWAX = 45,
+  METH = 46, CL2 = 47, SO2 = 48, HELI = 49,
+  BRCK = 50, DIAM = 51, PAPR = 52, WAX = 53, RUBR = 54, DICE = 55,
+  GOLD = 56, LEAD = 57, ALUM = 58, MOSS = 59,
+  HEAT = 60, COOL = 61, CLNE = 62, VOID = 63;
 
 export const VIEW_NORMAL = 0, VIEW_PRESSURE = 1, VIEW_TEMP = 2, VIEW_LIFE = 3;
 export const VIEW_NAMES = ['일반', '압력', '온도', '수명'];
@@ -124,10 +130,38 @@ export const ELEMENTS = [
   E(MOLT, '녹은 금속', [255, 175, 70], 'y', 'liquid', { density: 700, temp: 1600, cond: 60, cap: 3.0 }),
   E(URAN, '우라늄', [96, 128, 72], ',', 'solid', { density: 1905, cond: 27, cap: 2.3 }),
   E(NEUT, '중성자', [190, 255, 225], '.', 'energy', { density: 0, life: 90, cond: 1, cap: 0.3 }),
+  // ── 12/26 추가(단축키 없음, 옆 메뉴 탭에서 고른다) ──
+  E(SOIL, '흙', [112, 82, 52], '', 'powder', { density: 130, cond: 15, cap: 1.5 }),
+  E(SULF, '황', [228, 208, 58], '', 'powder', { density: 207, cond: 3, cap: 1.5, ign: 232 }),
+  E(MAGN, '마그네슘', [196, 198, 204], '', 'powder', { density: 174, cond: 80, cap: 1.8, ign: 473 }),
+  E(KAL, '칼륨', [186, 178, 200], '', 'powder', { density: 86, cond: 60, cap: 0.7, ign: 100 }),
+  E(PHOS, '인', [236, 228, 196], '', 'powder', { density: 182, cond: 3, cap: 1.4, ign: 30 }),
+  E(ETOH, '에탄올', [214, 232, 240], '', 'liquid', { density: 79, cond: 17, cap: 1.9, ign: 363 }),
+  E(HG, '수은', [178, 184, 196], '', 'liquid', { density: 1353, cond: 30, cap: 1.9 }),
+  E(MUD, '진흙', [96, 72, 48], '', 'liquid', { density: 170, cond: 20, cap: 3.0 }),
+  E(LWAX, '녹은 왁스', [246, 236, 200], '', 'liquid', { density: 90, temp: 80, cond: 3, cap: 2.0, ign: 245 }),
+  E(METH, '메탄', [168, 200, 168], '', 'gas', { density: 0, cond: 4, cap: 0.3 }),
+  E(CL2, '염소', [186, 218, 86], '', 'gas', { density: 0, cond: 1, cap: 0.3 }),
+  E(SO2, '이산화황', [204, 192, 122], '', 'gas', { density: 0, cond: 1, cap: 0.3 }),
+  E(HELI, '헬륨', [250, 214, 232], '', 'gas', { density: 0, cond: 15, cap: 0.3 }),
+  E(BRCK, '벽돌', [168, 72, 52], '', 'solid', { density: 190, cond: 8, cap: 1.6 }),
+  E(DIAM, '다이아몬드', [176, 238, 250], '', 'solid', { density: 351, cond: 100, cap: 1.8 }),
+  E(PAPR, '종이', [240, 238, 226], '', 'solid', { density: 80, cond: 5, cap: 1.0, ign: 233 }),
+  E(WAX, '양초', [238, 228, 204], '', 'solid', { density: 90, cond: 3, cap: 2.0, ign: 245 }),
+  E(RUBR, '고무', [42, 42, 48], '', 'solid', { density: 110, cond: 2, cap: 1.8, ign: 350 }),
+  E(DICE, '드라이아이스', [222, 232, 240], '', 'solid', { density: 156, temp: -79, cond: 10, cap: 1.3 }),
+  E(GOLD, '금', [250, 198, 52], '', 'electronic', { density: 1930, cond: 100, cap: 2.5 }),
+  E(LEAD, '납', [108, 114, 130], '', 'electronic', { density: 1134, cond: 35, cap: 1.5 }),
+  E(ALUM, '알루미늄', [204, 210, 220], '', 'electronic', { density: 270, cond: 100, cap: 2.4 }),
+  E(MOSS, '이끼', [72, 122, 52], '', 'solid', { density: 60, cond: 10, cap: 2.5, ign: 260 }),
+  E(HEAT, '히터', [196, 64, 40], '', 'device', { density: 0, temp: 500, cond: 60, cap: 1.0 }),
+  E(COOL, '냉각기', [64, 128, 220], '', 'device', { density: 0, temp: -100, cond: 60, cap: 1.0 }),
+  E(CLNE, '복제기', [204, 182, 64], '', 'device', { density: 0, cond: 1, cap: 1.0 }),
+  E(VOID, '블랙홀', [70, 20, 96], '', 'device', { density: 0, cond: 1, cap: 1.0 }),
 ];
 
 export const ELEMENT_BY_ID = new Map(ELEMENTS.map((e) => [e.eid, e]));
-export const ELEMENT_BY_KEY = new Map(ELEMENTS.map((e) => [e.key, e]));
+export const ELEMENT_BY_KEY = new Map(ELEMENTS.filter((e) => e.key).map((e) => [e.key, e]));
 
 // ── 조회표 ──
 export const COLOR_R = new Uint8Array(256);
@@ -147,9 +181,34 @@ for (const e of ELEMENTS) {
   DENS[e.eid] = e.density;
   IGNITE[e.eid] = e.ign;
 }
-for (const v of [OXYGEN, STEAM, SMOKE, HYDR, NITR, CO2]) IS_GAS[v] = 1;
-for (const v of [WATER, OIL, LAVA, ACID, LN2, MOLT]) IS_LIQUID[v] = 1;
-for (const v of [SAND, ASH, SALT, GUNP, ICE, SNOW, NA, CEMT, SEED, RUST, THRM]) IS_GRAV[v] = 1;
+for (const v of [OXYGEN, STEAM, SMOKE, HYDR, NITR, CO2, METH, CL2, SO2, HELI]) IS_GAS[v] = 1;
+for (const v of [WATER, OIL, LAVA, ACID, LN2, MOLT, ETOH, HG, MUD, LWAX]) IS_LIQUID[v] = 1;
+for (const v of [SAND, ASH, SALT, GUNP, ICE, SNOW, NA, CEMT, SEED, RUST, THRM, SOIL, SULF, MAGN, KAL, PHOS]) IS_GRAV[v] = 1;
+// 기체 밀도(공기 = 1). 가벼운 기체는 무거운 기체 위로 올라가고, 1.3보다 무거운 기체는 가라앉는다.
+export const GAS_DENS = new Float32Array(256).fill(1);
+for (const [v, d] of [[HYDR, 0.07], [HELI, 0.14], [METH, 0.55], [STEAM, 0.6], [SMOKE, 0.9], [NITR, 0.97],
+  [OXYGEN, 1.1], [CO2, 1.52], [SO2, 2.26], [CL2, 2.49]]) GAS_DENS[v] = d;
+export const HEAVY_GAS_DENS = 1.3;
+// 전기가 통하는 금속(life = 스파크 뒤 쉬는 틱)
+export const IS_CONDUCTOR = new Uint8Array(256);
+for (const v of [WIRE, METL, GOLD, LEAD, ALUM, HG]) IS_CONDUCTOR[v] = 1;
+// 장치: 그 자리에 고정되고 다른 반응에 쓰이지 않는다
+export const IS_DEVICE = new Uint8Array(256);
+for (const v of [HEAT, COOL, CLNE, VOID]) IS_DEVICE[v] = 1;
+export const HEATER_TEMP = 500;
+export const COOLER_TEMP = -100;
+
+// 옆 메뉴 탭(지우개는 탭과 상관없이 맨 앞)
+export const PALETTE_GROUPS = [
+  ['가루', [SAND, SALT, ASH, SNOW, SOIL, CEMT, RUST, SULF, MAGN, NA, KAL, PHOS]],
+  ['액체', [WATER, OIL, ACID, LAVA, LN2, MOLT, ETOH, HG, MUD, LWAX]],
+  ['기체', [OXYGEN, HYDR, NITR, CO2, STEAM, SMOKE, METH, CL2, SO2, HELI]],
+  ['고체', [STONE, WOOD, ICE, GLAS, COAL, BRCK, DIAM, PAPR, WAX, RUBR, DICE]],
+  ['금속', [METL, WIRE, GOLD, LEAD, ALUM, BATT, SPRK]],
+  ['불·폭발', [FIRE, TNT, GUNP, THRM, URAN, NEUT]],
+  ['생물', [PLNT, SEED, MOSS]],
+  ['장치', [HEAT, COOL, CLNE, VOID]],
+];
 // 닿으면 불을 붙이는 뜨거운 액체
 export const IS_HOT_LIQUID = new Uint8Array(256);
 IS_HOT_LIQUID[LAVA] = 1; IS_HOT_LIQUID[MOLT] = 1;

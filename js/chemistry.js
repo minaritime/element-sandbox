@@ -1,7 +1,7 @@
 // 새 원소의 화학 반응: 나트륨, 시멘트, 씨앗, 녹, 테르밋.
 import {
   EMPTY, WATER, STONE, FIRE, LAVA, SPRK, METL, WIRE, HYDR, PLNT,
-  NA, CEMT, SEED, RUST, THRM, MOLT, IS_GAS, IS_LIQUID, TEMP_MAX,
+  NA, KAL, CEMT, SEED, RUST, THRM, MOLT, IS_GAS, IS_LIQUID, TEMP_MAX,
   NAOH_SALT, THERMITE_IGNITE, THERMITE_BURN_TEMP,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -20,20 +20,24 @@ const THERMITE_SPREAD_PROB = 0.12; // 타는 면이 번지는 속도(한 무더�
 const NA_POP_PROB = 0.04;       // 반응 중 수소가 터지며 튀는 확률
 
 const ACTIVE = new Uint8Array(256);
-for (const v of [NA, CEMT, SEED, METL, THRM, MOLT]) ACTIVE[v] = 1;
+for (const v of [NA, KAL, CEMT, SEED, METL, THRM, MOLT]) ACTIVE[v] = 1;
+
+// 알칼리 금속과 물: [반응 확률, 반응열, 튀며 터질 확률]. 칼륨이 나트륨보다 훨씬 격렬하다.
+const NA_SPEC = [NA_WATER_PROB, NA_HEAT, NA_POP_PROB];
+const KAL_SPEC = [0.55, 200, 0.10];
 
 const MELT_ON_CONTACT_T = 1650; // 이보다 뜨거운 쇳물은 닿은 금속을 녹여 뚫는다
 const MELT_ON_CONTACT_RATE = 0.5;
 const MELT_HEAT_COST = 150;      // 녹이는 데 쓴 열(융해열)
 
-/** 나트륨 + 물 → 수산화나트륨 + 수소 + 열. 2Na + 2H₂O → 2NaOH + H₂ */
-function sodium(world, i, x, y) {
+/** 나트륨·칼륨 + 물 → 수산화물 + 수소 + 열. 2Na + 2H₂O → 2NaOH + H₂ */
+function alkali(world, i, x, y, [prob, heat, pop]) {
   const { g, temp } = world;
   eachNeighbor4(world, x, y, (j) => {
-    if (g[j] !== WATER || Math.random() >= NA_WATER_PROB) return false;
+    if (g[j] !== WATER || Math.random() >= prob) return false;
     world.set(j, HYDR, 0, 300 + Math.random() * 400);
-    temp[i] = Math.min(TEMP_MAX, temp[i] + NA_HEAT);
-    if (Math.random() < NA_POP_PROB) { world.explode(y, x, 2); return true; }
+    temp[i] = Math.min(TEMP_MAX, temp[i] + heat);
+    if (Math.random() < pop) { world.explode(y, x, 2); return true; }
     if (Math.random() < NA_USED_PROB) world.set(i, WATER, NAOH_SALT, temp[i]);
     return true;
   });
@@ -113,7 +117,7 @@ function thermite(world, i, x, y) {
 
 export function chemistryPhase(world) {
   const c = world.counts;
-  if (c[NA] + c[CEMT] + c[SEED] + c[THRM] + c[MOLT] === 0 && (c[METL] === 0 || c[WATER] === 0)) return;
+  if (c[NA] + c[KAL] + c[CEMT] + c[SEED] + c[THRM] + c[MOLT] === 0 && (c[METL] === 0 || c[WATER] === 0)) return;
   const { w, g } = world;
   const doRust = c[METL] > 0 && c[WATER] > 0;
   const i0 = Math.max(0, world.rowMin) * w;
@@ -127,7 +131,7 @@ export function chemistryPhase(world) {
   for (const i of cells) {
     const v = g[i];
     const x = i % w, y = (i / w) | 0;
-    if (v === NA) sodium(world, i, x, y);
+    if (v === NA || v === KAL) alkali(world, i, x, y, v === KAL ? KAL_SPEC : NA_SPEC);
     else if (v === CEMT) cement(world, i, x, y);
     else if (v === SEED) seed(world, i, x, y);
     else if (v === THRM) thermite(world, i, x, y);

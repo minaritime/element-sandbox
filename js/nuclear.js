@@ -2,6 +2,7 @@
 // (중성자가 대부분 빠져나감), 임계량 이상이면 연쇄 반응으로 핵폭발한다.
 import {
   EMPTY, WATER, ICE, SNOW, LN2, STONE, METL, WIRE, BATT, GLAS, FIRE, SMOKE, STEAM, URAN, NEUT,
+  BRCK, DIAM, GOLD, LEAD, ALUM, IS_DEVICE,
   IS_GAS, IGNITE, TEMP_MAX, EXPLOSION_PRESSURE,
   CRITICAL_MASS, NUKE_RADIUS_BASE, NUKE_RADIUS_PER_ROOT, NUKE_RADIUS_MAX,
 } from './elements.js';
@@ -18,7 +19,9 @@ export const FLASH_TICKS = 45; // 화면이 하얗게 번쩍이는 틱 수
 const CLOUD_LIFE = 900;        // 버섯구름 연기 수명
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-const isStrong = (v) => v === STONE || v === METL || v === WIRE || v === BATT || v === URAN;
+const STRONG = new Uint8Array(256);
+for (const v of [STONE, METL, WIRE, BATT, URAN, BRCK, DIAM, GOLD, LEAD, ALUM]) STRONG[v] = 1;
+const isStrong = (v) => STRONG[v] === 1 || IS_DEVICE[v] === 1;
 const isWaterLike = (v) => v === WATER || v === ICE || v === SNOW || v === LN2;
 // 섬광을 가리는 것: 빈칸·기체·불이 아닌 모든 것
 const blocksLight = (v) => v !== EMPTY && v !== FIRE && IS_GAS[v] === 0;

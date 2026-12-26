@@ -2,7 +2,8 @@
 import {
   EMPTY, SAND, WATER, STONE, WOOD, FIRE, STEAM, ICE, LAVA, WIRE, OIL, COAL, PLNT,
   GLAS, SALT, METL, OXYGEN, SNOW, LN2, NITR, MOLT, NA, SEED, COND, CAP, IGNITE, isAir,
-  LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE,
+  LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE, CO2, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH,
+  SULF, MAGN, MOSS, MUD, SOIL, BRCK, DIAM, DICE, GOLD, LEAD, ALUM, HEAT, COOL, HEATER_TEMP, COOLER_TEMP,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
@@ -268,7 +269,19 @@ function onBorder(world, i) {
 
 const HAS_TRANSITION = new Uint8Array(256);
 for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
-  SNOW, LN2, MOLT, NA, SEED]) HAS_TRANSITION[v] = 1;
+  SNOW, LN2, MOLT, NA, SEED, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH, SULF, MAGN, MOSS,
+  MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM]) HAS_TRANSITION[v] = 1;
+
+// 녹은 금속의 종류(life 번호) → [굳으면 될 원소, 어는점]
+const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650]];
+const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4;
+const GOLD_MELT = 1064, LEAD_MELT = 327, ALUM_MELT = 660;
+const WAX_MELT = 60, WAX_FREEZE = 55;
+const DICE_SUBLIME = -78.5;       // 드라이아이스 승화점
+const MUD_DRY = 100, CLAY_FIRE = 1000; // 진흙이 마르는 온도, 흙이 벽돌로 구워지는 온도
+const DIAMOND_BURN = 900;
+// 불이 붙을 때 불꽃의 수명과 온도(없으면 100, 그대로)
+const FIRE_OF = new Map([[PAPR, [40, null]], [MAGN, [70, 3000]], [ETOH, [50, null]], [RUBR, [160, null]]]);
 
 const MOLT_IRON = 0;   // 녹은 금속의 life: 0 = 철(금속), 1 = 구리(전선)
 const MOLT_COPPER = 1;
@@ -323,10 +336,8 @@ function transitionOne(world, i, canIgnite, crust) {
       if (t >= COPPER_MELT_TEMP) { g[i] = MOLT; life[i] = MOLT_COPPER; }
       return;
     case MOLT: {
-      const isCopper = life[i] === MOLT_COPPER;
-      if (t < (isCopper ? COPPER_FREEZE : IRON_FREEZE) && Math.random() < MOLT_FREEZE_PROB) {
-        g[i] = isCopper ? WIRE : METL; life[i] = 0;
-      }
+      const [solid, freeze] = MOLT_KINDS[life[i]] ?? MOLT_KINDS[MOLT_IRON];
+      if (t < freeze && Math.random() < MOLT_FREEZE_PROB) { g[i] = solid; life[i] = 0; }
       return;
     }
     case SNOW:
@@ -341,14 +352,36 @@ function transitionOne(world, i, canIgnite, crust) {
       else temp[i] = LN2_BOIL; // 끓는 동안 온도가 끓는점에 묶인다
       return;
     }
-    case WOOD: case PLNT: case OIL: case COAL: case NA: case SEED:
-      // 자연발화: 발화점을 넘으면 불꽃 없이도 탄다. 공기가 닿아야 하고, 젖은 것은 안 탐
-      // (나트륨은 물과 반응한 열로 물 위에서도 불붙는다).
-      if (canIgnite && t >= IGNITE[g[i]] && touches(world, i, isOxic)
-        && (g[i] === NA || !touches(world, i, isWetter))) { g[i] = FIRE; life[i] = 100; }
+    case GOLD: if (t >= GOLD_MELT) { g[i] = MOLT; life[i] = MOLT_GOLD; } return;
+    case LEAD: if (t >= LEAD_MELT) { g[i] = MOLT; life[i] = MOLT_LEAD; } return;
+    case ALUM: if (t >= ALUM_MELT) { g[i] = MOLT; life[i] = MOLT_ALUM; } return;
+    case DICE: { // 드라이아이스는 녹지 않고 바로 이산화탄소 기체가 된다
+      const p = clamp01((t - DICE_SUBLIME) / 60);
+      if (Math.random() < p) { g[i] = CO2; life[i] = 0; temp[i] = -60; } else temp[i] = DICE_SUBLIME;
       return;
+    }
+    case MUD: if (t >= MUD_DRY && Math.random() < 0.05) { g[i] = SOIL; life[i] = 0; } return;
+    case SOIL: if (t >= CLAY_FIRE && Math.random() < 0.05) { g[i] = BRCK; life[i] = 0; } return;
+    case DIAM: // 다이아몬드도 탄소라 아주 뜨거우면 공기 속에서 타서 이산화탄소가 된다
+      if (t >= DIAMOND_BURN && Math.random() < 0.02 && touches(world, i, isOxic)) { g[i] = CO2; life[i] = 0; }
+      return;
+    case WAX: if (t >= WAX_MELT && Math.random() < 0.3) { g[i] = LWAX; life[i] = 0; return; } break;
+    case LWAX: if (t < WAX_FREEZE && Math.random() < 0.1) { g[i] = WAX; life[i] = 0; return; } break;
     default:
   }
+  igniteIfHot(world, i, t, canIgnite);
+}
+
+/** 자연발화: 발화점을 넘으면 불꽃 없이도 탄다. 공기가 닿아야 하고, 젖은 것은 안 탐
+ *  (나트륨·칼륨은 물과 반응한 열로 물 위에서도 불붙는다). */
+function igniteIfHot(world, i, t, canIgnite) {
+  const { g, life, temp } = world;
+  const v = g[i];
+  if (!canIgnite || IGNITE[v] === 0 || t < IGNITE[v] || !touches(world, i, isOxic)) return;
+  if (v !== NA && v !== KAL && touches(world, i, isWetter)) return;
+  const [fl, ft] = FIRE_OF.get(v) ?? [100, null];
+  g[i] = FIRE; life[i] = fl;
+  if (ft !== null) temp[i] = Math.max(t, ft);
 }
 
 export function phaseTransitions(world) {
@@ -357,9 +390,11 @@ export function phaseTransitions(world) {
   const { tmax, tmin } = world; // diffuseTemp가 구해 둠
   const c = world.counts;
   if (tmax <= 80 && tmin >= 0.5 && c[ICE] === 0 && c[LAVA] === 0 && c[STEAM] === 0
-    && c[SNOW] === 0 && c[LN2] === 0 && c[MOLT] === 0) return;
+    && c[SNOW] === 0 && c[LN2] === 0 && c[MOLT] === 0 && c[PHOS] === 0 && c[WAX] + c[LWAX] === 0
+    && c[DICE] === 0 && c[HEAT] + c[COOL] === 0) return;
   const crust = [];
-  const canIgnite = tmax >= 210;
+  // 백린(30°C)·칼륨은 상온 가까이에서도 불붙는다
+  const canIgnite = tmax >= 210 || c[PHOS] > 0 || c[KAL] > 0;
   // 빈 행에는 바뀔 것이 없다(틱 중에 새로 채워진 아래 행 몇 줄까지 넉넉히 본다)
   const i0 = Math.max(0, world.rowMin - 2) * world.w;
   const i1 = Math.min(n, (world.rowMax + 8) * world.w);
@@ -370,6 +405,8 @@ export function phaseTransitions(world) {
     const v = g[i];
     if (v === FIRE) { if (temp[i] < 800) temp[i] = 800; }
     else if (v === ICE) { if (temp[i] > ICE_COLD) temp[i] = ICE_COLD; }
+    else if (v === HEAT) temp[i] = HEATER_TEMP;   // 히터·냉각기는 늘 같은 온도를 낸다
+    else if (v === COOL) temp[i] = COOLER_TEMP;
   }
   if (c[ICE] === 0) return;
   for (let i = i0; i < i1; i++) {

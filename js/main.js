@@ -1,6 +1,6 @@
 // 화면: 캔버스 크기 맞추기, 칠하기, 단축키, 옆 메뉴, 시뮬레이션 반복.
 import {
-  GRID_W, GRID_H, ELEMENTS, ELEMENT_BY_ID, ELEMENT_BY_KEY, SAND, SPEED_OPTIONS,
+  GRID_W, GRID_H, ELEMENTS, ELEMENT_BY_ID, ELEMENT_BY_KEY, SAND, SPEED_OPTIONS, PALETTE_GROUPS, EMPTY,
   DEFAULT_SPEED_INDEX, VIEW_NAMES,
 } from './elements.js';
 import { World } from './world.js';
@@ -24,6 +24,7 @@ const state = {
   lastCell: null,
   pointerCell: null,
   acc: 0,
+  group: -1,
 };
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('sim'));
@@ -44,7 +45,10 @@ new ResizeObserver(fitCanvas).observe(stage);
 
 // ── 옆 메뉴 ──
 const palette = document.getElementById('palette');
-const elementButtons = ELEMENTS.map((e) => {
+const tabs = document.getElementById('tabs');
+const groupOf = new Map();
+PALETTE_GROUPS.forEach(([, ids], gi) => ids.forEach((eid) => groupOf.set(eid, gi)));
+const elementButtons = new Map(ELEMENTS.map((e) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'el';
@@ -52,12 +56,28 @@ const elementButtons = ELEMENTS.map((e) => {
   sw.className = 'swatch';
   sw.style.background = `rgb(${e.color.join(',')})`;
   const label = document.createElement('span');
-  label.textContent = `${e.name} [${e.key}]`;
+  label.textContent = e.key ? `${e.name} [${e.key}]` : e.name;
   b.append(sw, label);
   b.addEventListener('click', () => setElement(e.eid));
-  palette.append(b);
+  return [e.eid, b];
+}));
+const tabButtons = PALETTE_GROUPS.map(([name], gi) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tab';
+  b.setAttribute('role', 'tab');
+  b.textContent = name;
+  b.addEventListener('click', () => showGroup(gi));
+  tabs.append(b);
   return b;
 });
+
+/** 탭 gi의 원소 버튼만 보인다(지우개는 늘 맨 앞). */
+function showGroup(gi) {
+  state.group = gi;
+  palette.replaceChildren(elementButtons.get(EMPTY), ...PALETTE_GROUPS[gi][1].map((eid) => elementButtons.get(eid)));
+  refreshButtons();
+}
 
 const speeds = document.getElementById('speeds');
 const speedButtons = SPEED_OPTIONS.map((s, idx) => {
@@ -95,12 +115,21 @@ presetSelect.addEventListener('change', () => {
   presetSelect.blur(); // 단축키가 선택 상자로 가지 않게
 });
 
-function setElement(eid) { state.current = eid; refreshButtons(); }
+function setElement(eid) {
+  state.current = eid;
+  const gi = groupOf.get(eid);
+  if (gi !== undefined && gi !== state.group) showGroup(gi);
+  else refreshButtons();
+}
 function adjustBrush(d) { state.brush = Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, state.brush + d)); }
 function togglePause() { state.paused = !state.paused; refreshButtons(); }
 
 function refreshButtons() {
-  ELEMENTS.forEach((e, k) => elementButtons[k].classList.toggle('on', e.eid === state.current));
+  elementButtons.forEach((b, eid) => b.classList.toggle('on', eid === state.current));
+  tabButtons.forEach((b, gi) => {
+    b.classList.toggle('on', gi === state.group);
+    b.setAttribute('aria-selected', String(gi === state.group));
+  });
   speedButtons.forEach((b, k) => b.classList.toggle('on', k === state.speedIdx));
   pauseBtn.textContent = state.paused ? '▶ 재개 (Space)' : '❚❚ 일시정지 (Space)';
 }
@@ -198,7 +227,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-refreshButtons();
+showGroup(groupOf.get(state.current) ?? 0);
 fitCanvas();
 requestAnimationFrame(frame);
 

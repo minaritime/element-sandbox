@@ -2,7 +2,8 @@
 // 파이썬판의 Numba 함수(_grav_fall_njit, _flow_liquids_njit, _gas_rise_njit)와 같은 규칙.
 import {
   EMPTY, SAND, WATER, STONE, OXYGEN, STEAM, ICE, LAVA, SMOKE, OIL, GUNP, ACID,
-  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir,
+  SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX,
+  GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
   LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
 } from './elements.js';
@@ -42,11 +43,8 @@ export function forEachBottomUp(world, mask, fn) {
 // ── 속도 ──────────────────────────────────────────────────────────────
 // 기체 매질의 밀도(물 = 100 기준). 파이썬판의 공기 0.5(물 5) 비율을 그대로 키웠다.
 function mediumDensity(b) {
-  if (b === EMPTY || b === OXYGEN || b === NITR) return 10;
-  if (b === STEAM) return 12;
-  if (b === SMOKE) return 14;
-  if (b === CO2) return 15;
-  if (b === HYDR) return 2;
+  if (b === EMPTY) return 10;
+  if (IS_GAS[b]) return GAS_DENS[b] * 10;
   return DENS[b];
 }
 
@@ -279,18 +277,26 @@ export function flowLiquid(world, i0, x0, y0) {
 
 const FLOWS = new Uint8Array(256);
 FLOWS[WATER] = 1; FLOWS[OIL] = 1; FLOWS[LAVA] = 1; FLOWS[LN2] = 1; FLOWS[MOLT] = 1;
+FLOWS[ETOH] = 1; FLOWS[HG] = 1; FLOWS[MUD] = 1; FLOWS[LWAX] = 1;
+const MUD_FLOW = 0.35; // 진흙은 끈적해서 가끔만 흐른다
 
 /** 물·기름·용암 흐름(산은 부식 반응과 함께 reactions에서 처리). */
 export function liquidPhase(world) {
   world.tick++;
-  forEachBottomUp(world, FLOWS, (i, x, y) => flowLiquid(world, i, x, y));
+  forEachBottomUp(world, FLOWS, (i, x, y) => {
+    if (world.g[i] === MUD && Math.random() > MUD_FLOW) return;
+    flowLiquid(world, i, x, y);
+  });
 }
 
 // ── 기체 ──────────────────────────────────────────────────────────────
 const CO2_FADE = 0.0006;  // 이산화탄소가 공기에 섞여 사라질 확률(바닥에 오래 고인다)
 const NITR_FADE = 0.008;  // 데워진 질소는 공기(78%가 질소)에 섞여 사라진다
 const NITR_RISE = 0.5;
-const NITR_COLD = -60;     // 이보다 차가운 질소는 가라앉는다    // 질소는 공기와 밀도가 비슷해 천천히 떠돈다
+const NITR_COLD = -60;     // 이보다 차가운 질소는 가라앉는다
+const COLD_NITR_DENS = 1.4;
+const LIGHT_GAS_DENS = 0.2;
+const GAS_SWAP_GAP = 0.1;  // 밀도 차이가 이보다 클 때만 자리를 바꾼다(비슷한 기체끼리 떨림 방지)    // 질소는 공기와 밀도가 비슷해 천천히 떠돈다
 
 function gasRiseOne(world, i, x, y) {
   const { w, g, life, temp } = world;
@@ -299,14 +305,16 @@ function gasRiseOne(world, i, x, y) {
     life[i]--;
     if (life[i] === 0) { g[i] = EMPTY; return; }
   }
-  if (v === CO2) {
+  const d = GAS_DENS[v];
+  if (d > HEAVY_GAS_DENS) {
+    // 무거운 기체(이산화탄소·이산화황·염소)는 바닥에 고였다가 천천히 공기에 섞인다
     if (Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
-    co2Sink(world, i, x, y);
+    heavySink(world, i, x, y, d);
     return;
   }
   if (v === NITR) {
     // 막 끓어 나온 차가운 질소는 공기보다 무거워 바닥으로 깔린다
-    if (temp[i] < NITR_COLD) { co2Sink(world, i, x, y); return; }
+    if (temp[i] < NITR_COLD) { heavySink(world, i, x, y, COLD_NITR_DENS); return; }
     if (temp[i] > 0 && Math.random() < NITR_FADE) { g[i] = EMPTY; return; }
     if (Math.random() > NITR_RISE) { gasSideways(world, i, x, y, Math.random() < 0.5 ? 1 : -1); return; }
   }
@@ -316,26 +324,26 @@ function gasRiseOne(world, i, x, y) {
   const above = g[up];
   if (above === EMPTY) {
     world.mv(i, up);
-    // 수소는 가장 가벼워 한 틱에 두 칸까지 오른다
-    if (v === HYDR && y >= 2 && g[up - w] === EMPTY) world.mv(up, up - w);
+    // 수소·헬륨은 아주 가벼워 한 틱에 두 칸까지 오른다
+    if (d < LIGHT_GAS_DENS && y >= 2 && g[up - w] === EMPTY) world.mv(up, up - w);
   } else if (IS_LIQUID[above]) {
     world.sw(i, up); // 기포 부력: 기체가 액체를 뚫고 떠오름
-  } else if (v === HYDR && IS_GAS[above] && above !== HYDR) {
-    world.sw(i, up); // 수소는 다른 기체보다 가벼워 그 위로 올라감
+  } else if (IS_GAS[above] && GAS_DENS[above] > d + GAS_SWAP_GAP) {
+    world.sw(i, up); // 더 무거운 기체 위로 올라감
   } else if (!gasSideways(world, i, x, y - 1, dir)) {
     gasSideways(world, i, x, y, dir);
   }
 }
 
-/** 이산화탄소는 공기보다 1.5배 무거워 아래로 가라앉아 바닥에 고인다. */
-function co2Sink(world, i, x, y) {
+/** 무거운 기체(밀도 d)는 아래로 가라앉아 바닥에 고인다. */
+function heavySink(world, i, x, y, d) {
   const { w, h, g } = world;
   const dir = Math.random() < 0.5 ? 1 : -1;
   if (y + 1 < h) {
     const dn = i + w;
     const b = g[dn];
     if (b === EMPTY) { world.mv(i, dn); return; }
-    if (IS_GAS[b] && b !== g[i] && b !== CO2) { world.sw(i, dn); return; } // 더 가벼운 기체 아래로
+    if (IS_GAS[b] && GAS_DENS[b] < d - GAS_SWAP_GAP) { world.sw(i, dn); return; } // 더 가벼운 기체 아래로
     if (gasSideways(world, i, x, y + 1, dir)) return;
   }
   if (Math.random() < 0.5) gasSideways(world, i, x, y, dir); // 바닥을 따라 퍼진다

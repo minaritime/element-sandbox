@@ -1,11 +1,12 @@
 // 격자를 ImageData로 그린다. 일반 보기: 바탕색 + 그레인 + 소금물 색 + 배터리 잔량 + 백열.
 import {
-  COLOR_R, COLOR_G, COLOR_B, EMPTY, WATER, BATT, BATTERY_CHARGE,
+  COLOR_R, COLOR_G, COLOR_B, EMPTY, WATER, BATT, MOLT, BATTERY_CHARGE,
   VIEW_PRESSURE, VIEW_TEMP, VIEW_LIFE,
 } from './elements.js';
 import { FLASH_TICKS } from './nuclear.js';
 
 const BRINE = [170, 200, 210];
+const MOLT_TINT = [null, null, [255, 214, 90], [190, 194, 206], [214, 218, 228]];
 const GLOW = [255, 230, 170];
 const GLOW_T0 = 400, GLOW_T1 = 1400;
 
@@ -21,6 +22,10 @@ function renderNormal(world, px) {
     if (v === WATER && life[i] > 0) {
       const bf = Math.pow(Math.min(1, life[i] / 255), 0.55) * 0.6;
       r = r * (1 - bf) + BRINE[0] * bf; gg = gg * (1 - bf) + BRINE[1] * bf; b = b * (1 - bf) + BRINE[2] * bf;
+    } else if (v === MOLT && life[i] >= 2) {
+      // 녹은 금·납·알루미늄은 제 빛깔(쇳물 주황 대신)
+      const c = MOLT_TINT[life[i]] ?? MOLT_TINT[3];
+      r = c[0] + n; gg = c[1] + n; b = c[2] + n;
     } else if (v === BATT) {
       const dim = 0.3 + 0.7 * Math.min(1, life[i] / BATTERY_CHARGE);
       r *= dim; gg *= dim; b *= dim;
