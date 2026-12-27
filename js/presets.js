@@ -1,13 +1,14 @@
 // 프리셋: 화면을 지우고 여러 반응을 한눈에 볼 수 있는 장면을 만든다(400×300 격자 기준).
 import {
-  EMPTY, SAND, WATER, STONE, WOOD, FIRE, ICE, LAVA, TNT, WIRE, BATT, OIL, GUNP, ACID,
+  EMPTY, SAND, WATER, STONE, WOOD, FIRE, ICE, LAVA, TNT, WIRE, BATT, ACID,
   PLNT, GLAS, METL, ASH, LN2, CO2, NA, SEED, THRM, URAN, AMBIENT_TEMP,
-  SNOW, SALT, HYDR, OXYGEN, CEMT, MOLT, NEUT, COAL,
+  SNOW, SALT, COAL,
 } from './elements.js';
 import { wakeAll } from './chunks.js';
 
 import { SALTY, rect, cup, line, floor } from './preset-kit.js';
 import * as more from './presets-more.js';
+import * as fresh from './presets-new.js';
 
 function volcano(world) {
   floor(world, 275);
@@ -86,35 +87,6 @@ function thermite(world) {
   rect(world, 195, 100, 205, 108, LAVA);       // 점화용 용암 한 방울
 }
 
-function garden(world) {
-  floor(world, 280);
-  rect(world, 0, 250, 400, 280, SAND);
-  rect(world, 30, 244, 90, 250, ASH);          // 재(칼륨 비료) 쪽이 더 잘 자란다
-  for (let x = 12; x < 390; x += 9) rect(world, x, 230, x + 1, 231, SEED);
-  rect(world, 120, 215, 140, 248, WATER);
-  rect(world, 270, 215, 290, 248, WATER);
-}
-
-function chainExplosion(world) {
-  floor(world, 270);
-  rect(world, 15, 266, 390, 270, GUNP);        // 도화선
-  for (const x of [110, 210, 310]) rect(world, x, 240, x + 24, 266, TNT);
-  rect(world, 10, 258, 16, 266, FIRE);
-}
-
-function oilFire(world) {
-  floor(world);
-  // 왼쪽: 물을 부으면 기름 밑으로 가라앉아 불이 잘 안 꺼진다. 오른쪽: 이산화탄소로 덮는다
-  cup(world, 20, 200, 190, 285, GLAS);
-  rect(world, 23, 240, 187, 282, OIL);
-  rect(world, 23, 232, 187, 240, FIRE);
-  rect(world, 70, 80, 140, 120, WATER);
-  cup(world, 210, 200, 380, 285, GLAS);
-  rect(world, 213, 240, 377, 282, OIL);
-  rect(world, 213, 232, 377, 240, FIRE);
-  rect(world, 230, 60, 360, 150, CO2, { sparse: 0.2 });
-}
-
 function liquidNitrogen(world) {
   floor(world);
   // 장작불 위에 부으면 격렬하게 끓어 질소가 되고, 물 위에 부으면 떠서 물을 얼린다
@@ -153,12 +125,6 @@ function nuclearShelter(world) {
   rect(world, 352, 266, 368, 275, WATER);
 }
 
-/** 사방이 막힌 상자(두께 t). */
-function box(world, x0, y0, x1, y1, v, t = 3) {
-  cup(world, x0, y0, x1, y1, v, t);
-  rect(world, x0, y0, x1, y0 + t, v);
-}
-
 function clearRect(world, x0, y0, x1, y1) {
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) world.set(y * world.w + x, EMPTY, 0, AMBIENT_TEMP);
 }
@@ -171,69 +137,7 @@ function snowAndSalt(world) {
   rect(world, 0, 0, 400, 30, SNOW, { sparse: 0.97 });    // 눈이 조금 더 내린다
 }
 
-function glassMaking(world) {
-  floor(world);
-  // 용암 속에 섞인 모래알이 900°C를 넘어 유리가 된다(용암이 식으면 유리알이 박혀 남는다)
-  cup(world, 40, 180, 360, 285, STONE, 6);
-  rect(world, 46, 195, 354, 279, LAVA);
-  rect(world, 46, 195, 354, 279, SAND, { sparse: 0.85 });
-  rect(world, 46, 210, 354, 279, LAVA, { sparse: 0.5 });
-}
-
-function metalCasting(world) {
-  floor(world);
-  // 돌 거푸집: 빈 홈에 쇳물을 부으면 그 모양대로 철이 굳는다
-  rect(world, 150, 220, 360, 285, STONE);
-  clearRect(world, 170, 220, 210, 272);
-  clearRect(world, 230, 220, 246, 276);
-  clearRect(world, 268, 220, 340, 232);         // T자 홈
-  clearRect(world, 296, 232, 312, 266);
-  rect(world, 175, 150, 335, 175, MOLT);
-  // 왼쪽 거푸집: 톱니 모양
-  rect(world, 20, 240, 130, 285, STONE);
-  clearRect(world, 30, 240, 120, 262);
-  for (let x = 32; x < 120; x += 16) clearRect(world, x, 262, x + 8, 274);
-  rect(world, 45, 170, 105, 195, MOLT);
-}
-
-// ── 불과 폭발 ──
-function wetGunpowder(world) {
-  floor(world);
-  // 위 선반: 도화선 가운데가 깊은 물웅덩이에 잠겨 불이 멈춘다 / 아래 바닥: 끝까지 타서 TNT가 터진다
-  rect(world, 0, 150, 400, 190, STONE);
-  clearRect(world, 150, 150, 250, 180);
-  rect(world, 15, 146, 150, 150, GUNP);
-  rect(world, 150, 176, 250, 180, GUNP);
-  rect(world, 150, 151, 250, 176, WATER);
-  rect(world, 250, 146, 345, 150, GUNP);
-  rect(world, 345, 124, 372, 150, TNT);
-  rect(world, 15, 281, 345, 285, GUNP);
-  rect(world, 345, 258, 372, 285, TNT);
-  rect(world, 8, 140, 15, 150, FIRE);
-  rect(world, 8, 275, 15, 285, FIRE);
-}
-
-function hydrogenBlast(world) {
-  floor(world);
-  // 왼쪽 유리 상자: 수소만 → 불꽃으로 탄다 / 오른쪽: 수소 + 산소 → 터진다
-  box(world, 30, 130, 185, 285, GLAS);
-  box(world, 215, 130, 370, 285, GLAS);
-  rect(world, 33, 133, 182, 282, HYDR);
-  for (let y = 133; y < 282; y++) {
-    for (let x = 218; x < 367; x++) world.set(y * world.w + x, (x + y) % 3 === 0 ? OXYGEN : HYDR, 0, AMBIENT_TEMP);
-  }
-  // 가운데 불씨: 수소가 위로 갈라지기 전에 바로 불이 붙는다
-  for (const x of [105, 290]) rect(world, x, 205, x + 4, 209, FIRE, { life: 8 });
-}
-
 // ── 화학 반응 ──
-function cementSetting(world) {
-  floor(world);
-  cup(world, 150, 215, 385, 285, STONE, 5);
-  rect(world, 155, 235, 380, 280, WATER);
-  rect(world, 205, 70, 300, 105, CEMT, { sparse: 0.25 }); // 물에 가라앉아 돌(콘크리트)로 굳는다
-  rect(world, 30, 240, 110, 285, CEMT);         // 마른 시멘트는 가루 그대로
-}
 
 function rusting(world) {
   floor(world);
@@ -306,44 +210,33 @@ function rainyField(world) {
   rect(world, 0, 0, 400, 60, WATER, { sparse: 0.985 }); // 빗방울
 }
 
-// ── 핵 ──
-function criticalMass(world) {
-  floor(world);
-  // 왼쪽 작은 우라늄(임계량 미만): 중성자를 맞아도 달궈지기만 한다
-  rect(world, 60, 273, 70, 285, URAN);         // 120칸 < 임계량 150칸
-  rect(world, 40, 250, 92, 272, NEUT, { sparse: 0.6 });
-  // 가운데 물 벽이 중성자를 막는다. 오른쪽 큰 우라늄은 임계량 이상
-  cup(world, 165, 110, 205, 285, GLAS);
-  rect(world, 168, 115, 202, 282, WATER);
-  rect(world, 280, 255, 310, 285, URAN);
-}
-
 const GROUPS = [
   ['열과 상태 변화', [
     ['소금물은 안 언다', saltNoFreeze], ['액체질소', liquidNitrogen], ['눈과 소금', snowAndSalt],
-    ['유리 만들기', glassMaking], ['쇳물 주조', metalCasting], ['녹는점 비교', more.meltingPoints],
+    ['녹는점 비교', more.meltingPoints], ['아이오딘 승화', fresh.iodineSublimation],
   ]],
-  ['무게와 밀도', [['기체의 무게', more.gasLayers], ['액체 밀도 탑', more.liquidTower]]],
+  ['기체', [['기체의 무게', more.gasLayers], ['기체가 만나는 관', fresh.gasMeeting]]],
   ['불과 폭발', [
-    ['산불과 소화', forestFire], ['기름 화재', oilFire], ['폭발 연쇄', chainExplosion],
-    ['젖은 화약', wetGunpowder], ['수소 폭발', hydrogenBlast], ['탄광 가스 폭발', more.mineMethane],
-    ['마그네슘과 물', more.magnesiumWater], ['드라이아이스와 촛불', more.candlesDryIce],
-    ['수소와 헬륨', more.hydrogenHelium],
+    ['산불과 소화', forestFire], ['탄광 가스 폭발', more.mineMethane],
+    ['프로판 누출', fresh.propaneLeak], ['마그네슘과 물', more.magnesiumWater],
+    ['드라이아이스와 촛불', more.candlesDryIce], ['수소와 헬륨', more.hydrogenHelium],
   ]],
   ['화학 반응', [
     ['산의 반응', acidLab], ['나트륨과 물', sodiumWater], ['테르밋', thermite],
-    ['시멘트 굳히기', cementSetting], ['녹슬기', rusting], ['나트륨·칼륨과 염소', more.alkaliChlorine],
+    ['녹슬기', rusting], ['나트륨·칼륨과 염소', more.alkaliChlorine],
     ['물속의 인', more.phosphorusJar], ['염소 가스 누출', more.chlorineLeak],
+  ]],
+  ['부엌과 생활', [
+    ['설탕과 진한 산', fresh.sugarAcid],
+    ['과산화수소와 촉매', fresh.peroxideCatalysts], ['효모 발효', fresh.yeastFerment],
   ]],
   ['전기', [
     ['전기 회로', circuit], ['맹물과 소금물', freshVsSalt], ['달아오르는 쇠막대', glowingMetal],
-    ['전기분해', electrolysis],
+    ['전기분해', electrolysis], ['네온사인', fresh.neonSign], ['텅스텐 전구', fresh.tungstenBulb],
   ]],
-  ['자연', [
-    ['화산과 바다', volcano], ['빙하와 용암', glacierLava], ['정원', garden], ['비 오는 들판', rainyField],
-  ]],
+  ['자연', [['화산과 바다', volcano], ['빙하와 용암', glacierLava], ['비 오는 들판', rainyField]]],
   ['장치', [['끝없는 폭포', more.endlessFalls]]],
-  ['핵', [['핵대피소', nuclearShelter], ['임계량', criticalMass]]],
+  ['핵', [['핵대피소', nuclearShelter]]],
 ];
 
 /** 프리셋 목록(번호 순서대로). group은 선택 상자의 묶음 제목. */
