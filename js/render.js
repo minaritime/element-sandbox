@@ -1,15 +1,22 @@
 // 격자를 ImageData로 그린다. 일반 보기: 바탕색 + 그레인 + 소금물 색 + 배터리 잔량 + 백열.
 import {
   COLOR_R, COLOR_G, COLOR_B, EMPTY, WATER, BATT, MOLT, BATTERY_CHARGE, HG, AMALGAM, PAPR, WET_PAPER,
-  NEON, SPNG, HELI, FREEZE_PT, IODINE_STAIN,
+  NEON, SPNG, HELI, FREEZE_PT, IODINE_STAIN, ARGN, RADN, CUSO, COTN, MAGT, EMBR,
   VIEW_PRESSURE, VIEW_TEMP, VIEW_LIFE,
 } from './elements.js';
 import { FLASH_TICKS } from './nuclear.js';
 import { NEON_GLOW } from './compounds.js';
+import { emberColor } from './gadgets.js';
 
 const BRINE = [170, 200, 210];
-const MOLT_TINT = [null, null, [255, 214, 90], [190, 194, 206], [214, 218, 228], [236, 240, 248], [255, 246, 228], [222, 104, 56]];
+const MOLT_TINT = [null, null, [255, 214, 90], [190, 194, 206], [214, 218, 228], [236, 240, 248], [255, 246, 228], [222, 104, 56],
+  [255, 236, 214], [200, 206, 218]];
 const HELIUM_LIGHT = [255, 150, 210]; // 헬륨 방전은 분홍빛
+const ARGON_LIGHT = [186, 110, 255]; // 아르곤 방전은 보랏빛
+const RADON_SPARK = [190, 255, 200];  // 라돈이 붕괴하며 반짝인다
+const RADON_TWINKLE = 0.02;
+const ANHYDROUS_WHITE = [236, 236, 230]; // 물을 잃은 황산구리는 하얗다
+const DEMAG = [118, 104, 108];
 const FROST = [225, 238, 250];
 const STARCH_BLUE = [40, 36, 92];
 const NEON_LIGHT = [255, 72, 36]; // 네온사인의 주황빛 빨강
@@ -37,16 +44,25 @@ function renderNormal(world, px) {
       r = AMALGAM_TINT[0] + n; gg = AMALGAM_TINT[1] + n; b = AMALGAM_TINT[2] + n;
     } else if (v === PAPR && life[i] === WET_PAPER) {
       r *= 0.78; gg *= 0.8; b *= 0.84; // 젖은 종이는 어둡게
-    } else if ((v === NEON || v === HELI) && life[i] > 0) {
+    } else if ((v === NEON || v === HELI || v === ARGN) && life[i] > 0) {
       const k = Math.min(1, (life[i] / NEON_GLOW) * 1.5);
-      const L = v === NEON ? NEON_LIGHT : HELIUM_LIGHT;
+      const L = v === NEON ? NEON_LIGHT : v === HELI ? HELIUM_LIGHT : ARGON_LIGHT;
       r = r * (1 - k) + L[0] * k; gg = gg * (1 - k) + L[1] * k; b = b * (1 - k) + L[2] * k;
     } else if (v === PAPR && life[i] === IODINE_STAIN) {
       r = STARCH_BLUE[0] + n; gg = STARCH_BLUE[1] + n; b = STARCH_BLUE[2] + n;
     } else if (temp[i] < FREEZE_PT[v]) {
       r = r * 0.6 + FROST[0] * 0.4; gg = gg * 0.6 + FROST[1] * 0.4; b = b * 0.6 + FROST[2] * 0.4; // 얼어붙은 액체는 희끗하게
-    } else if (v === SPNG && life[i] > 0) {
-      const d = 1 - 0.4 * Math.min(1, life[i] / 12); // 물을 머금은 스펀지는 짙어진다
+    } else if (v === EMBR) {
+      const c = emberColor(life[i]);
+      r = c[0]; gg = c[1]; b = c[2];
+    } else if (v === RADN && Math.random() < RADON_TWINKLE) {
+      r = RADON_SPARK[0]; gg = RADON_SPARK[1]; b = RADON_SPARK[2];
+    } else if (v === CUSO && life[i] === 1) {
+      r = ANHYDROUS_WHITE[0] + n; gg = ANHYDROUS_WHITE[1] + n; b = ANHYDROUS_WHITE[2] + n;
+    } else if (v === MAGT && life[i] === 1) {
+      r = DEMAG[0] + n; gg = DEMAG[1] + n; b = DEMAG[2] + n;
+    } else if ((v === SPNG || v === COTN) && life[i] > 0) {
+      const d = 1 - 0.4 * Math.min(1, life[i] / (v === SPNG ? 12 : 6)); // 물을 머금은 스펀지·솜은 짙어진다
       r *= d; gg *= d; b *= d;
     } else if (v === BATT) {
       const dim = 0.3 + 0.7 * Math.min(1, life[i] / BATTERY_CHARGE);

@@ -81,7 +81,13 @@ export const EMPTY = 0, SAND = 1, WATER = 2, STONE = 3, WOOD = 4, FIRE = 5,
   SODA = 64, SUGR = 65, LIME = 66, IODN = 67, LITH = 68, YEST = 69,
   SYRP = 70, PERX = 71, BLCH = 72, LOX = 73, NITG = 74,
   AMMO = 75, PROP = 76, NEON = 77, IODV = 78,
-  SPNG = 79, GRPH = 80, TUNG = 81, SILV = 82, FUNG = 83;
+  SPNG = 79, GRPH = 80, TUNG = 81, SILV = 82, FUNG = 83,
+  // 12/27 넷째
+  CAC2 = 84, CUSO = 85, FLOR = 86, ZINC = 87, FEPW = 88, AMNT = 89, FWRK = 90, CESM = 91,
+  VNGR = 92, GASO = 93, BROM = 94, CUSL = 95, MPLS = 96, LGAL = 97,
+  ACET = 98, CO = 99, H2S = 100, ARGN = 101, RADN = 102, GSVP = 103, BRVP = 104,
+  LMST = 105, OBSD = 106, PLAS = 107, COTN = 108, GALL = 109, TITN = 110,
+  EMBR = 111, ALGA = 112, IVY = 113, FAN = 114, MAGT = 115;
 
 export const VIEW_NORMAL = 0, VIEW_PRESSURE = 1, VIEW_TEMP = 2, VIEW_LIFE = 3;
 export const VIEW_NAMES = ['일반', '압력', '온도', '수명'];
@@ -184,6 +190,39 @@ export const ELEMENTS = [
   E(TUNG, '텅스텐', [150, 152, 146], '', 'electronic', { density: 1925, cond: 90, cap: 2.6 }),
   E(SILV, '은', [214, 218, 228], '', 'electronic', { density: 1049, cond: 100, cap: 2.5 }),
   E(FUNG, '곰팡이', [212, 206, 180], '', 'solid', { density: 60, cond: 10, cap: 2.5 }),
+  // ── 12/27 넷째 ──
+  E(CAC2, '탄화칼슘', [96, 96, 104], '', 'powder', { density: 222, cond: 10, cap: 1.5 }),
+  E(CUSO, '황산구리', [36, 104, 222], '', 'powder', { density: 228, cond: 8, cap: 2.0 }),
+  E(FLOR, '밀가루', [238, 232, 214], '', 'powder', { density: 59, cond: 5, cap: 1.7, ign: 380 }),
+  E(ZINC, '아연', [176, 184, 196], '', 'powder', { density: 714, cond: 60, cap: 2.8 }),
+  E(FEPW, '철가루', [84, 84, 92], '', 'powder', { density: 400, cond: 40, cap: 2.0 }),
+  E(AMNT, '질산암모늄', [244, 244, 238], '', 'powder', { density: 172, cond: 8, cap: 2.9 }),
+  E(FWRK, '불꽃놀이 가루', [150, 84, 120], '', 'powder', { density: 180, cond: 10, cap: 1.0, ign: 250 }),
+  E(CESM, '세슘', [222, 200, 132], '', 'powder', { density: 193, cond: 36, cap: 0.5 }),
+  E(VNGR, '식초', [226, 214, 170], '', 'liquid', { density: 101, cond: 55, cap: 4.0 }),
+  E(GASO, '휘발유', [232, 196, 120], '', 'liquid', { density: 74, cond: 12, cap: 1.6, ign: 280 }),
+  E(BROM, '브로민', [104, 18, 12], '', 'liquid', { density: 312, cond: 12, cap: 1.5 }),
+  E(CUSL, '황산구리 용액', [24, 170, 236], '', 'liquid', { density: 110, cond: 60, cap: 4.0 }),
+  E(MPLS, '녹은 플라스틱', [236, 120, 150], '', 'liquid', { density: 90, temp: 200, cond: 3, cap: 2.0, ign: 350 }),
+  E(LGAL, '액체 갈륨', [190, 196, 214], '', 'liquid', { density: 609, temp: 40, cond: 40, cap: 2.4 }),
+  E(ACET, '아세틸렌', [212, 210, 236], '', 'gas', { density: 0, cond: 2, cap: 0.3 }),
+  E(CO, '일산화탄소', [62, 66, 80], '', 'gas', { density: 0, cond: 2, cap: 0.3 }),
+  E(H2S, '황화수소', [196, 206, 130], '', 'gas', { density: 0, cond: 2, cap: 0.3 }),
+  E(ARGN, '아르곤', [150, 140, 190], '', 'gas', { density: 0, cond: 2, cap: 0.3 }),
+  E(RADN, '라돈', [120, 170, 130], '', 'gas', { density: 0, cond: 1, cap: 0.3 }),
+  E(GSVP, '휘발유 증기', [176, 156, 112], '', 'gas', { density: 0, cond: 2, cap: 0.3 }),
+  E(BRVP, '브로민 증기', [212, 112, 64], '', 'gas', { density: 0, cond: 1, cap: 0.3 }),
+  E(LMST, '석회암', [206, 198, 176], '', 'solid', { density: 271, cond: 25, cap: 2.2 }),
+  E(OBSD, '흑요석', [34, 26, 44], '', 'solid', { density: 240, cond: 12, cap: 2.0 }),
+  E(PLAS, '플라스틱', [226, 92, 130], '', 'solid', { density: 95, cond: 4, cap: 1.9, ign: 350 }),
+  E(COTN, '솜', [248, 248, 252], '', 'solid', { density: 15, cond: 2, cap: 1.3, ign: 255 }),
+  E(GALL, '갈륨', [168, 178, 204], '', 'electronic', { density: 591, cond: 40, cap: 2.4 }),
+  E(TITN, '티타늄', [146, 146, 156], '', 'electronic', { density: 451, cond: 22, cap: 2.4 }),
+  E(EMBR, '불티', [255, 200, 120], '', 'energy', { density: 1, life: 0, temp: 600, cond: 30, cap: 0.3 }),
+  E(ALGA, '해조류', [52, 132, 96], '', 'solid', { density: 100, cond: 12, cap: 3.0 }),
+  E(IVY, '덩굴', [44, 120, 40], '', 'solid', { density: 70, cond: 10, cap: 2.5, ign: 260, life: 200 }),
+  E(FAN, '선풍기', [150, 186, 200], '', 'device', { density: 0, cond: 10, cap: 1.0 }),
+  E(MAGT, '자석', [180, 40, 52], '', 'device', { density: 750, cond: 10, cap: 0.6 }),
 ];
 
 export const ELEMENT_BY_ID = new Map(ELEMENTS.map((e) => [e.eid, e]));
@@ -208,49 +247,57 @@ for (const e of ELEMENTS) {
   IGNITE[e.eid] = e.ign;
 }
 /** 모든 기체(기체 단계는 이 목록의 칸 수로 건너뛸지 정한다). */
-export const GAS_LIST = [OXYGEN, STEAM, SMOKE, HYDR, NITR, CO2, METH, CL2, SO2, HELI, AMMO, PROP, NEON, IODV];
+export const GAS_LIST = [OXYGEN, STEAM, SMOKE, HYDR, NITR, CO2, METH, CL2, SO2, HELI, AMMO, PROP, NEON, IODV,
+  ACET, CO, H2S, ARGN, RADN, GSVP, BRVP];
 for (const v of GAS_LIST) IS_GAS[v] = 1;
-for (const v of [WATER, OIL, LAVA, ACID, LN2, MOLT, ETOH, HG, MUD, LWAX, SYRP, PERX, BLCH, LOX, NITG]) IS_LIQUID[v] = 1;
+for (const v of [WATER, OIL, LAVA, ACID, LN2, MOLT, ETOH, HG, MUD, LWAX, SYRP, PERX, BLCH, LOX, NITG,
+  VNGR, GASO, BROM, CUSL, MPLS, LGAL]) IS_LIQUID[v] = 1;
 for (const v of [SAND, ASH, SALT, GUNP, ICE, SNOW, NA, CEMT, SEED, RUST, THRM, SOIL, SULF, MAGN, KAL, PHOS,
-  SODA, SUGR, LIME, IODN, LITH, YEST]) IS_GRAV[v] = 1;
+  SODA, SUGR, LIME, IODN, LITH, YEST, CAC2, CUSO, FLOR, ZINC, FEPW, AMNT, FWRK, CESM]) IS_GRAV[v] = 1;
 // 기체 밀도(공기 = 1). 가벼운 기체는 무거운 기체 위로 올라가고, 1.3보다 무거운 기체는 가라앉는다.
 export const GAS_DENS = new Float32Array(256).fill(1);
 for (const [v, d] of [[HYDR, 0.07], [HELI, 0.14], [METH, 0.55], [STEAM, 0.6], [SMOKE, 0.9], [NITR, 0.97],
   [OXYGEN, 1.1], [CO2, 1.52], [SO2, 2.26], [CL2, 2.49],
-  [AMMO, 0.59], [NEON, 0.70], [PROP, 1.52], [IODV, 8.8]]) GAS_DENS[v] = d;
+  [AMMO, 0.59], [NEON, 0.70], [PROP, 1.52], [IODV, 8.8],
+  [ACET, 0.91], [CO, 0.97], [H2S, 1.19], [ARGN, 1.38], [RADN, 7.7], [GSVP, 3.4], [BRVP, 5.5]]) GAS_DENS[v] = d;
 export const HEAVY_GAS_DENS = 1.3;
 // 전기가 통하는 금속(life = 스파크 뒤 쉬는 틱)
 export const IS_CONDUCTOR = new Uint8Array(256);
-for (const v of [WIRE, METL, GOLD, LEAD, ALUM, HG, TUNG, SILV, GRPH]) IS_CONDUCTOR[v] = 1;
+for (const v of [WIRE, METL, GOLD, LEAD, ALUM, HG, TUNG, SILV, GRPH, GALL, LGAL, TITN]) IS_CONDUCTOR[v] = 1;
 // 장치: 그 자리에 고정되고 다른 반응에 쓰이지 않는다
 export const IS_DEVICE = new Uint8Array(256);
-for (const v of [HEAT, COOL, CLNE, VOID]) IS_DEVICE[v] = 1;
+for (const v of [HEAT, COOL, CLNE, VOID, FAN, MAGT]) IS_DEVICE[v] = 1;
 export const HEATER_TEMP = 500;
 export const COOLER_TEMP = -100;
 
 // 옆 메뉴 탭(지우개는 탭과 상관없이 맨 앞)
 /** 녹은 금속(MOLT)의 life 번호 → 굳으면 될 원소. */
-export const MOLT_SOLID = [METL, WIRE, GOLD, LEAD, ALUM, SILV, TUNG, RUST];
+export const MOLT_SOLID = [METL, WIRE, GOLD, LEAD, ALUM, SILV, TUNG, RUST, TITN, ZINC];
 /** 액체가 얼어 흐르지 않게 되는 온도(실제 어는점, 수용액은 묽은 용액 기준). 없으면 얼지 않음. */
 export const FREEZE_PT = new Float32Array(256).fill(-1e9);
 for (const [v, t] of [[OIL, -20], [ACID, -30], [ETOH, -114], [HG, -39], [MUD, 0], [SYRP, -5],
-  [PERX, -25], [BLCH, -10], [NITG, 13], [LOX, -218], [LN2, -210]]) FREEZE_PT[v] = t;
+  [PERX, -25], [BLCH, -10], [NITG, 13], [LOX, -218], [LN2, -210], [VNGR, -2], [BROM, -7], [CUSL, -2]]) FREEZE_PT[v] = t;
 /** 종이 life 2: 아이오딘에 닿아 녹말이 검푸르게 물듦. */
 export const IODINE_STAIN = 2;
 /** 수은의 life: 금을 녹여 아말감이 되면 1. */
 export const AMALGAM = 1;
 /** 종이의 life: 물에 젖으면 1(타지 않음, 100°C 넘으면 마름). */
 export const WET_PAPER = 1;
+/** 철가루의 life: 1 = 자석에 붙음, 2 = 자력에 끌려가는 중. 0이 아니면 가루 낙하 단계가 건너뛴다. */
+export const FEPW_HELD = 1, FEPW_LIFTED = 2;
 
 export const PALETTE_GROUPS = [
-  ['가루', [SAND, SALT, ASH, SNOW, SOIL, CEMT, RUST, SULF, MAGN, NA, KAL, LITH, PHOS, SODA, SUGR, LIME, IODN]],
-  ['액체', [WATER, OIL, ACID, LAVA, LN2, LOX, MOLT, ETOH, HG, MUD, LWAX, SYRP, PERX, BLCH]],
-  ['기체', [OXYGEN, HYDR, NITR, CO2, STEAM, SMOKE, METH, PROP, CL2, SO2, HELI, NEON, AMMO, IODV]],
-  ['고체', [STONE, WOOD, ICE, GLAS, COAL, GRPH, BRCK, DIAM, PAPR, WAX, RUBR, DICE, SPNG]],
-  ['금속', [METL, WIRE, GOLD, SILV, LEAD, ALUM, TUNG, BATT, SPRK]],
-  ['불·폭발', [FIRE, TNT, NITG, GUNP, THRM, URAN, NEUT]],
-  ['생물', [PLNT, SEED, MOSS, YEST, FUNG]],
-  ['장치', [HEAT, COOL, CLNE, VOID]],
+  ['가루', [SAND, SALT, ASH, SNOW, SOIL, CEMT, RUST, SULF, MAGN, NA, KAL, LITH, CESM, PHOS, SODA, SUGR, LIME, IODN,
+    CAC2, CUSO, FLOR, ZINC, FEPW]],
+  ['액체', [WATER, OIL, ACID, LAVA, LN2, LOX, MOLT, ETOH, HG, MUD, LWAX, SYRP, PERX, BLCH, VNGR, GASO, BROM, CUSL,
+    MPLS, LGAL]],
+  ['기체', [OXYGEN, HYDR, NITR, CO2, STEAM, SMOKE, METH, PROP, CL2, SO2, HELI, NEON, AMMO, IODV, ACET, CO, H2S,
+    ARGN, RADN, GSVP, BRVP]],
+  ['고체', [STONE, WOOD, ICE, GLAS, COAL, GRPH, BRCK, DIAM, PAPR, WAX, RUBR, DICE, SPNG, LMST, OBSD, PLAS, COTN]],
+  ['금속', [METL, WIRE, GOLD, SILV, LEAD, ALUM, TUNG, GALL, TITN, BATT, SPRK]],
+  ['불·폭발', [FIRE, TNT, NITG, GUNP, THRM, AMNT, FWRK, EMBR, URAN, NEUT]],
+  ['생물', [PLNT, SEED, MOSS, YEST, FUNG, ALGA, IVY]],
+  ['장치', [HEAT, COOL, CLNE, VOID, FAN, MAGT]],
 ];
 // 닿으면 불을 붙이는 뜨거운 액체
 export const IS_HOT_LIQUID = new Uint8Array(256);

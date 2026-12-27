@@ -8,6 +8,8 @@ import { electricityPhase } from './electricity.js';
 import { chemistryPhase } from './chemistry.js';
 import { materialsPhase } from './materials.js';
 import { compoundsPhase } from './compounds.js';
+import { compounds2Phase } from './compounds2.js';
+import { gadgetsPhase } from './gadgets.js';
 import { nuclearPhase } from './nuclear.js';
 import { diffuseTemp, phaseTransitions, diffusePressure, diffuseSalinity } from './thermal.js';
 import { snapshot, updateAwake } from './chunks.js';
@@ -55,6 +57,8 @@ const PHASES = [
   ['chemistry', chemistryPhase, always],                   //    나트륨·시멘트·씨앗·녹·테르밋(웹판 추가)
   ['materials', materialsPhase, always],                   //    염소·흙·이끼·에탄올·장치(12/26)
   ['compounds', compoundsPhase, always],                   //    베이킹소다·설탕·효모·생석회·네온 등(12/26 셋째)
+  ['compounds2', compounds2Phase, always],                 //    탄화칼슘·황산구리·식초·브로민·갈륨 등(12/27 넷째)
+  ['gadgets', gadgetsPhase, always],                       //    불꽃놀이·선풍기·자석·해조류·덩굴(12/27 넷째)
   ['nuclear', nuclearPhase, always],                       //    중성자·핵분열(웹판 추가)
   ['heat', diffuseTemp, always],                           // 8: 열·상변화·압력·염분
   ['transitions', phaseTransitions, always],

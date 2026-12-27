@@ -5,7 +5,7 @@ import {
   SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, GAS_LIST, FREEZE_PT,
   GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir, AMBIENT_TEMP,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
-  LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE,
+  LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE, FEPW, FEPW_HELD,
 } from './elements.js';
 import { awakeSpans } from './chunks.js';
 
@@ -140,6 +140,7 @@ function gravFallOne(world, i0, x0, y0) {
   const { w, h, g, vy, fallingCol } = world;
   const v = g[i0];
   if (v === SALT && saltReact(world, i0, x0, y0)) return;
+  if (v === FEPW && world.life[i0] >= FEPW_HELD) { vy[i0] = 0; return; } // 자석에 붙었거나 끌려가는 철가루
   if (g[i0] !== v) return;
   const floorFall = v !== ICE;   // 얼음만 부력으로 떠오를 수 있음
   const densitySwap = v === ICE;
@@ -226,7 +227,7 @@ export function flowLiquid(world, i0, x0, y0) {
   const dv = DENS[v];
   // 빠른 길: 아래·대각 아래로 못 가고 양옆도 막혔으면(꽉 찬 물 안쪽) 할 일이 없다
   const left = x0 > 0 ? g[i0 - 1] : STONE, right = x0 < w - 1 ? g[i0 + 1] : STONE;
-  if (left !== EMPTY && right !== EMPTY) {
+  if (!isOpen(left) && !isOpen(right)) {
     if (y0 + 1 >= h) return;
     const j = i0 + w;
     if (!liqSink(g[j], dv) && (x0 === 0 || !liqSink(g[j - 1], dv))
@@ -266,15 +267,20 @@ export function flowLiquid(world, i0, x0, y0) {
     let far = x, drop = -1;
     for (let dist = 1; dist <= LIQUID_FLOW_RANGE; dist++) {
       const nx = x + di * dist;
-      if (nx < 0 || nx >= w || g[y * w + nx] !== EMPTY) break;
+      if (nx < 0 || nx >= w || !isOpen(g[y * w + nx])) break;
       far = nx;
       if (y + 1 < h && liqSink(g[(y + 1) * w + nx], dv)) { drop = nx; break; }
     }
     if (drop !== -1) { target = drop; break; }
     if (far !== x && stacked) { target = far; break; }
   }
-  if (target !== x) world.mv(i, y * w + target);
+  if (target === x) return;
+  const k = y * w + target;
+  if (g[k] === EMPTY) world.mv(i, k); else world.sw(i, k); // 바닥에 깔린 무거운 기체도 밀어내고 퍼진다
 }
+
+/** 액체가 옆으로 흘러들 수 있는 칸: 빈칸이나 기체 */
+const isOpen = (v) => v === EMPTY || IS_GAS[v] === 1;
 
 const FLOWS = new Uint8Array(256);
 // 산은 부식 반응과 함께 reactions에서 흐른다

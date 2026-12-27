@@ -4,7 +4,7 @@ import {
   GLAS, SALT, METL, OXYGEN, SNOW, LN2, NITR, MOLT, NA, SEED, COND, CAP, IGNITE, isAir,
   LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE, CO2, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH,
   SULF, MAGN, MOSS, MUD, SOIL, BRCK, DIAM, DICE, GOLD, LEAD, ALUM, HEAT, COOL, HEATER_TEMP, COOLER_TEMP,
-  HG, SMOKE, AMALGAM, SUGR, LITH, SPNG, TUNG, SILV, LOX, RUST, ACID,
+  HG, SMOKE, AMALGAM, SUGR, LITH, SPNG, TUNG, SILV, LOX, RUST, ACID, ZINC, TITN, FEPW,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
@@ -285,7 +285,7 @@ const HAS_TRANSITION = new Uint8Array(256);
 for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
   SNOW, LN2, MOLT, NA, SEED, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH, SULF, MAGN, MOSS,
   MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM, CO2, NITR, HG,
-  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN, RUST, ACID]) HAS_TRANSITION[v] = 1;
+  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN, RUST, ACID, ZINC, TITN, FEPW]) HAS_TRANSITION[v] = 1;
 
 const HG_BOIL = 357;        // 수은 끓는점: 아말감을 달구면 수은만 날아가고 금이 남는다
 const CHAR_TEMP = 400;      // 공기 없이 달군 나무는 숯이 된다
@@ -294,11 +294,12 @@ const ETOH_BOIL = 78;
 
 // 녹은 금속의 종류(life 번호) → [굳으면 될 원소, 어는점]
 const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650],
-  [SILV, 950], [TUNG, 3400], [RUST, 1500]];
-const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4, MOLT_SILV = 5, MOLT_TUNG = 6, MOLT_RUST = 7;
+  [SILV, 950], [TUNG, 3400], [RUST, 1500], [TITN, 1650], [ZINC, 415]];
+const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4, MOLT_SILV = 5, MOLT_TUNG = 6, MOLT_RUST = 7, MOLT_TITN = 8, MOLT_ZINC = 9;
 const RUST_MELT = 1565;          // 산화철 녹는점
 const ACID_BOIL = 110;           // 묽은 염산은 약 110°C에서 통째로 끓어 날아간다(공비 혼합물)
 const GOLD_MELT = 1064, LEAD_MELT = 327, ALUM_MELT = 660, SILV_MELT = 962, TUNG_MELT = 3422;
+const TITN_MELT = 1668, ZINC_MELT = 420;
 const LOX_BOIL = -183;          // 액체산소 끓는점(액체질소보다 13°C 높아 액체질소로 식히면 공기 속 산소가 맺힌다)
 const WAX_MELT = 60, WAX_FREEZE = 55;
 const DICE_SUBLIME = -78.5;       // 드라이아이스 승화점
@@ -385,6 +386,9 @@ function transitionOne(world, i, canIgnite, crust) {
     case SILV: if (t >= SILV_MELT) { g[i] = MOLT; life[i] = MOLT_SILV; } return;
     case TUNG: if (t >= TUNG_MELT) { g[i] = MOLT; life[i] = MOLT_TUNG; } return;
     case RUST: if (t >= RUST_MELT) { g[i] = MOLT; life[i] = MOLT_RUST; } return;
+    case TITN: if (t >= TITN_MELT) { g[i] = MOLT; life[i] = MOLT_TITN; } return;
+    case ZINC: if (t >= ZINC_MELT) { g[i] = MOLT; life[i] = MOLT_ZINC; } return;
+    case FEPW: if (t >= IRON_MELT) { g[i] = MOLT; life[i] = MOLT_IRON; } return;
     case ACID:
       if (t >= ACID_BOIL && Math.random() < 0.05) { if (Math.random() < 0.8) { g[i] = STEAM; life[i] = 200; } else { g[i] = SMOKE; life[i] = 60; } }
       return;

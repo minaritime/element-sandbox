@@ -1,6 +1,6 @@
 // 전기: 배터리 → 도체(구리선·금속·소금물)로 한 방향 스파크, 금속 저항열, 배터리 방전.
 import {
-  EMPTY, WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, PAPR, TUNG, NEON, HELI, IS_CONDUCTOR,
+  EMPTY, WATER, WIRE, SPRK, BATT, METL, OIL, FIRE, HYDR, LEAD, CL2, ETOH, PAPR, TUNG, NEON, HELI, ARGN, IS_CONDUCTOR,
   SALT_CONDUCT_MIN, SALT_CONDUCT_FULL, SALT_JOULE_HEAT, RESIST_HEAT_MAX, TEMP_MAX,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
@@ -53,7 +53,7 @@ function sparkOne(world, i) {
     if ((nv === METL || nv === LEAD) && temp[j] < RESIST_HEAT_MAX) temp[j] = Math.min(RESIST_HEAT_MAX, temp[j] + 45);
     // 전기 불꽃이 기름 증기에 불을 붙인다
     if ((nv === OIL || nv === ETOH || nv === PAPR) && Math.random() < OIL_SPARK_IGNITE) world.set(j, FIRE, 80);
-    if (nv === NEON || nv === HELI) life[j] = NEON_GLOW; // 전기가 닿은 네온·헬륨은 빛난다(방전관)
+    if (nv === NEON || nv === HELI || nv === ARGN) life[j] = NEON_GLOW; // 전기가 닿은 네온·헬륨·아르곤은 빛난다(방전관)
     if (!propagated && conducts(world, j)) { energize(world, j); propagated = true; }
     return false;
   });

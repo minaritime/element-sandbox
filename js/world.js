@@ -1,6 +1,6 @@
 // 격자 상태와 기본 조작(칠하기, 이동, 교환, 폭발). 한 칸 = 배열의 한 자리(i = y*w + x).
 import {
-  AMBIENT_TEMP, ELEMENT_BY_ID, EMPTY, FIRE, SMOKE, EXPLOSION_PRESSURE, SPRK, WATER, IS_CONDUCTOR,
+  AMBIENT_TEMP, ELEMENT_BY_ID, EMPTY, FIRE, SMOKE, EXPLOSION_PRESSURE, SPRK, WATER, IS_CONDUCTOR, IS_DEVICE,
 } from './elements.js';
 import { initChunks, wakeRect, wakeAll } from './chunks.js';
 
@@ -132,6 +132,7 @@ export class World {
         const d2 = dy * dy + dx * dx;
         if (d2 > r2) continue;
         const i = y * w + x;
+        if (IS_DEVICE[g[i]]) continue; // 히터·복제기 같은 장치는 폭발에 부서지지 않는다
         if (d2 < r2 * 0.4) { g[i] = EMPTY; life[i] = 0; temp[i] = 800; }
         else if (d2 < r2 * 0.75) { g[i] = FIRE; life[i] = 50; temp[i] = 700; }
         else if (Math.random() < 0.6) { g[i] = SMOKE; life[i] = 100; temp[i] = 300; }

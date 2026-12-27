@@ -9,6 +9,7 @@ import { wakeAll } from './chunks.js';
 import { SALTY, rect, cup, line, floor } from './preset-kit.js';
 import * as more from './presets-more.js';
 import * as fresh from './presets-new.js';
+import * as e4 from './presets-e4.js';
 
 function volcano(world) {
   floor(world, 275);
@@ -220,11 +221,13 @@ const GROUPS = [
     ['산불과 소화', forestFire], ['탄광 가스 폭발', more.mineMethane],
     ['프로판 누출', fresh.propaneLeak], ['마그네슘과 물', more.magnesiumWater],
     ['드라이아이스와 촛불', more.candlesDryIce], ['수소와 헬륨', more.hydrogenHelium],
+    ['불꽃놀이', e4.fireworksShow], ['분진 폭발', e4.dustExplosion], ['산소-아세틸렌 절단', e4.acetyleneTorch],
   ]],
   ['화학 반응', [
     ['산의 반응', acidLab], ['나트륨과 물', sodiumWater], ['테르밋', thermite],
     ['녹슬기', rusting], ['나트륨·칼륨과 염소', more.alkaliChlorine],
     ['물속의 인', more.phosphorusJar], ['염소 가스 누출', more.chlorineLeak],
+    ['구리 도금', e4.copperPlating], ['브로민 증기', e4.bromineVapor], ['카바이드 등', e4.carbideLamp],
   ]],
   ['부엌과 생활', [
     ['설탕과 진한 산', fresh.sugarAcid],
@@ -234,8 +237,11 @@ const GROUPS = [
     ['전기 회로', circuit], ['맹물과 소금물', freshVsSalt], ['달아오르는 쇠막대', glowingMetal],
     ['전기분해', electrolysis], ['네온사인', fresh.neonSign], ['텅스텐 전구', fresh.tungstenBulb],
   ]],
-  ['자연', [['화산과 바다', volcano], ['빙하와 용암', glacierLava], ['비 오는 들판', rainyField]]],
-  ['장치', [['끝없는 폭포', more.endlessFalls]]],
+  ['자연', [
+    ['화산과 바다', volcano], ['빙하와 용암', glacierLava], ['비 오는 들판', rainyField],
+    ['해조류 수조', e4.algaeTank], ['덩굴 오르는 집', e4.ivyHouse],
+  ]],
+  ['장치', [['끝없는 폭포', more.endlessFalls], ['자석과 퀴리 온도', e4.magnetCurie]]],
   ['핵', [['핵대피소', nuclearShelter]]],
 ];
 

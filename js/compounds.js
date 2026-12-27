@@ -4,7 +4,7 @@ import {
   EMPTY, WATER, STONE, WOOD, FIRE, OXYGEN, STEAM, ACID, SALT, ASH, CO2, CL2, COAL, RUST, ALUM,
   PAPR, PLNT, MOSS, SEED, MUD, SOIL, DIAM, SPRK, LAVA, MOLT, ETOH, SMOKE, IGNITE,
   HYDR, METH, PROP, METL, MAGN, NITR, NA, KAL, LITH, PHOS, SAND, GLAS, HELI, IODINE_STAIN,
-  SODA, SUGR, LIME, IODN, YEST, SYRP, PERX, BLCH, LOX, AMMO, NEON, IODV, SPNG, GRPH, TUNG, SILV, FUNG,
+  SODA, SUGR, LIME, IODN, YEST, SYRP, PERX, BLCH, LOX, AMMO, NEON, IODV, SPNG, GRPH, TUNG, SILV, FUNG, ALGA, IVY, ARGN, ACET, CO, H2S, GSVP, CESM,
   IS_LIQUID, NEUTRAL_SALT, TEMP_MAX, ELEMENT_BY_ID, WET_PAPER, isAir,
 } from './elements.js';
 import { eachNeighbor4, CLEAN_FIRE } from './reactions.js';
@@ -34,7 +34,7 @@ const PEROX_HEAT = 40;           // 분해열: 데워질수록 더 빨리 분해
 const LIME_WATER = 0.2;
 const LIME_HEAT = 150;           // CaO + H₂O → Ca(OH)₂, 물을 끓일 만큼 뜨거워진다
 const LIME_MAX_T = 400;
-const SLAKED = 1;                // life 1 = 소석회(Ca(OH)₂)
+export const SLAKED = 1;         // life 1 = 소석회(Ca(OH)₂)
 const SLAKED_CO2 = 0.05;         // 소석회 + CO₂ → 석회석(돌) + 물: 회반죽이 굳는 반응
 // 아이오딘
 const IODINE_SUBLIME = 50;
@@ -61,17 +61,18 @@ const FUNGUS_ROT_FED = 0.0003;   // 먹을 것이 닿아 있으면 오래 산다
 const FUNGUS_DIE = 50;
 const FUNGUS_WATER_RADIUS = 4;
 
-const isLiving = (v) => v === PLNT || v === MOSS || v === SEED || v === YEST || v === FUNG;
+export const isLiving = (v) => v === PLNT || v === MOSS || v === SEED || v === YEST || v === FUNG || v === ALGA || v === IVY;
 const isCatalyst = (v) => v === RUST || v === YEST || v === SILV;
-const isFuel = (v) => IGNITE[v] > 0 || v === COAL || v === HYDR || v === METH || v === PROP || v === GRPH;
+const isFuel = (v) => IGNITE[v] > 0 || v === COAL || v === HYDR || v === METH || v === PROP || v === GRPH
+  || v === ACET || v === CO || v === H2S || v === GSVP;
 const isSolidSurface = (v) => !isAir(v) && !IS_LIQUID[v];
 
-function touches(world, i, pred) {
+export function touches(world, i, pred) {
   return eachNeighbor4(world, i % world.w, (i / world.w) | 0, (k) => pred(world.g[k]));
 }
 
 /** i 옆 빈칸(또는 불꽃 자리)에 v를 놓는다. 놓았으면 true. */
-function emitBeside(world, i, v, t, overFire = false) {
+export function emitBeside(world, i, v, t, overFire = false) {
   return eachNeighbor4(world, i % world.w, (i / world.w) | 0, (k) => {
     const u = world.g[k];
     if (u !== EMPTY && !(overFire && u === FIRE)) return false;
@@ -137,7 +138,7 @@ function syrup(world, i, x, y) {
   });
 }
 
-function countAround(world, x, y, v) {
+export function countAround(world, x, y, v) {
   const { w, h, g } = world;
   let n = 0;
   for (let dy = -1; dy <= 1; dy++) {
@@ -201,7 +202,7 @@ function iodineContact(world, i, x, y) {
   const { g, life, temp } = world;
   return eachNeighbor4(world, x, y, (j) => {
     const v = g[j];
-    if ((v === NA || v === KAL || v === LITH) && Math.random() < 0.2) {
+    if ((v === NA || v === KAL || v === LITH || v === CESM) && Math.random() < 0.2) {
       world.set(j, SALT, SALT_LIFE, Math.min(TEMP_MAX, temp[j] + 300));
       world.set(i, FIRE, 20, 700);
       return true;
@@ -283,7 +284,7 @@ function liquidOxygen(world, i, x, y) {
   if (blast) world.explode(y, x, 4);
 }
 
-/** 네온·헬륨: 전기가 닿으면 빛나고(네온 주황, 헬륨 분홍), 그 빛이 이어진 같은 기체를 따라 번진다. */
+/** 네온·헬륨·아르곤: 전기가 닿으면 빛나고(네온 주황, 헬륨 분홍, 아르곤 보라), 그 빛이 이어진 같은 기체를 따라 번진다. */
 function neon(world, i, x, y) {
   const { g, life } = world;
   if (life[i] === 0) return;
@@ -296,19 +297,20 @@ function neon(world, i, x, y) {
   life[i] = next;
 }
 
-/** 스펀지: 물을 빨아들이고(life = 머금은 칸 수), 누르면 짜내고, 데우면 말린다. */
-function sponge(world, i, x, y) {
+/** 스펀지·솜: 물을 빨아들이고(life = 머금은 칸 수, 최대 cap), 누르면 짜내고, 데우면 말린다. */
+export function soakUp(world, i, x, y, cap) {
   const { g, life, temp, pressure } = world;
+  const self = g[i];
   if (life[i] > 0 && pressure[i] >= SPONGE_SQUEEZE && emitBeside(world, i, WATER, temp[i])) { life[i]--; return; }
   if (life[i] > 0 && temp[i] >= 100 && Math.random() < 0.05 && emitBeside(world, i, STEAM, temp[i])) { life[i]--; return; }
   if (life[i] > 1 && Math.random() < SPONGE_WICK) {
     eachNeighbor4(world, x, y, (j) => {
-      if (g[j] !== SPNG || life[j] >= life[i] - 1) return false;
+      if (g[j] !== self || life[j] >= life[i] - 1) return false;
       life[j]++; life[i]--;
       return true;
     });
   }
-  if (life[i] >= SPONGE_CAP || Math.random() >= SPONGE_SOAK) return;
+  if (life[i] >= cap || Math.random() >= SPONGE_SOAK) return;
   eachNeighbor4(world, x, y, (j) => {
     if (g[j] !== WATER) return false;
     world.set(j, EMPTY, 0, temp[j]);
@@ -377,7 +379,8 @@ function rust(world, i, x, y) {
   if (t < RUST_H2_TEMP) return;
   eachNeighbor4(world, x, y, (j) => {
     const v = g[j];
-    if (v === HYDR && Math.random() < 0.1) { world.set(i, METL, 0, t); world.set(j, STEAM, 200, t); return true; }
+    // 수소나 일산화탄소(용광로 속 실제 환원제)가 녹을 쇠로 되돌린다: Fe₂O₃ + 3CO → 2Fe + 3CO₂
+    if ((v === HYDR || v === CO) && Math.random() < 0.1) { world.set(i, METL, 0, t); if (v === CO) world.set(j, CO2, 0, t); else world.set(j, STEAM, 200, t); return true; }
     if (t >= SMELT_TEMP && isCarbon(v) && Math.random() < 0.05) {
       world.set(i, MOLT, 0, Math.max(t, 1600));
       world.set(j, CO2, 0, t);
@@ -416,7 +419,7 @@ function steam(world, i, x, y) {
 const HANDLERS = new Map([
   [SODA, soda], [SUGR, sugar], [SYRP, syrup], [YEST, yeast], [PERX, peroxide], [LIME, lime],
   [IODN, iodine], [IODV, iodineVapor], [AMMO, ammonia], [BLCH, bleach], [LOX, liquidOxygen],
-  [NEON, neon], [HELI, neon], [SPNG, sponge], [GRPH, graphite], [TUNG, tungsten], [FUNG, fungus],
+  [NEON, neon], [HELI, neon], [ARGN, neon], [SPNG, (w, i, x, y) => soakUp(w, i, x, y, SPONGE_CAP)], [GRPH, graphite], [TUNG, tungsten], [FUNG, fungus],
   [RUST, rust], [STEAM, steam],
 ]);
 const ACTIVE = new Uint8Array(256);
