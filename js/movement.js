@@ -65,8 +65,9 @@ export function updateVelocities(world) {
       const b = i + w < n ? g[i + w] : STONE; // 바닥 경계는 고체
       const falling = IS_GRAV[v] === 1 && i + w < n && (isAir(b) || fallingCol[i + w] === 1);
       fallingCol[i] = falling ? 1 : 0;
-      // 액체는 속도 없이 매 틱 정해진 칸만큼 흐르므로 vy를 쓰지 않는다(빨리 잠들게 0으로)
-      if (IS_GRAV[v] === 0) { vy[i] = 0; continue; }
+      // 액체는 속도 없이 매 틱 정해진 칸만큼 흐르므로 vy를 쓰지 않는다(빨리 잠들게 0으로).
+      // 기체는 vy에 솟는 중이라는 표시를 지니므로 그대로 둔다(기체 단계가 관리)
+      if (IS_GRAV[v] === 0) { if (!IS_GAS[v]) vy[i] = 0; continue; }
       const myD = DENS[v];
       let med;
       if (falling) med = 10;
@@ -303,11 +304,27 @@ function touchesWater(world, x, y) {
 }
 const CO2_FADE = 0.0006;  // 이산화탄소가 공기에 섞여 사라질 확률(바닥에 오래 고인다)
 const NITR_FADE = 0.008;  // 데워진 질소는 공기(78%가 질소)에 섞여 사라진다
-const NITR_RISE = 0.5;
 const NITR_COLD = -60;     // 이보다 차가운 질소는 가라앉는다
 const COLD_NITR_DENS = 1.4;
-const LIGHT_GAS_DENS = 0.2;
-const GAS_SWAP_GAP = 0.1;  // 밀도 차이가 이보다 클 때만 자리를 바꾼다(비슷한 기체끼리 떨림 방지)    // 질소는 공기와 밀도가 비슷해 천천히 떠돈다
+const GAS_SWAP_GAP = 0.1;  // 밀도 차이가 이보다 클 때만 자리를 바꾼다(비슷한 기체끼리 떨림 방지)
+// 기체는 밀도 차이만큼만 뜨거나 가라앉고, 나머지 틱에는 사방으로 퍼진다(확산).
+// 공기와 밀도가 비슷한 질소·산소·네온은 거의 퍼지기만 해서 방 안을 채우고,
+// 수소·헬륨처럼 아주 가벼운 기체도 천장에 판처럼 붙지 않고 위로 갈수록 짙은 구름이 된다.
+const BUOY_K = 1;         // 뜨는 틱의 비율 = BUOY_K × (밀도 차)² (멈춘 기체는 × 덩어리 정도)
+const SINK_K = 3;         // 무거운 기체는 바닥에 더 잘 고인다
+// 솟거나 가라앉는 중인 기체는 vy에 이 값을 지녀(덩어리 둘레가 흩어져도 함께 움직임),
+// 천장·바닥·멈춘 기체에 막히면 0이 된다. 덩어리를 깨우는 기준(0.1)보다 작다.
+const GAS_MOVING = 0.05;
+// 이만큼 잘 뜨거나 가라앉는 기체만 기세를 지닌다(수소·헬륨·메탄·이산화탄소·염소 등).
+// 공기와 밀도가 비슷한 네온·암모니아·산소는 오르는 동안 공기와 섞여 흩어진다.
+const MOMENTUM_MIN = 0.2;
+const CONVECT_FROM = 40;  // 이보다 뜨거운 기체는 대류로 솟는다(수증기·연기 기둥)
+const CONVECT_SPAN = 200; // 이만큼 더 뜨거우면 최대로
+const CONVECT_K = 0.7;
+const BUOY_MAX = 0.9;
+const PARCEL = [0.1, 0.6, 1]; // 뒤를 받치는 같은 기체가 0·1·2칸일 때 덩어리 정도
+const GAS_MIX = 0.3;      // 퍼질 때 옆의 다른 기체와 섞일 확률
+const DIFF_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 function gasRiseOne(world, i, x, y) {
   const { w, g, life, temp } = world;
@@ -320,49 +337,95 @@ function gasRiseOne(world, i, x, y) {
   // 기체 밀도는 절대온도에 반비례한다: 뜨거운 이산화황·이산화탄소는 떠올랐다가 식으면 가라앉는다
   const d = GAS_DENS[v] * AMBIENT_K / (Math.max(temp[i], -200) + 273);
   // 기체는 무거워도 액체 속에서는 거품으로 떠오른다
-  if (y > 0 && isFluidLiquid(world, i - w)) { world.sw(i, i - w); return; }
-  if (GAS_DENS[v] > HEAVY_GAS_DENS && d > 1) {
-    // 무거운 기체(이산화탄소·이산화황·염소)는 바닥에 고였다가 천천히 공기에 섞인다
-    if (Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
-    heavySink(world, i, x, y, d);
-    return;
-  }
+  if (y > 0 && isFluidLiquid(world, i - w)) { world.sw(i, i - w); world.vy[i - w] = GAS_MOVING; return; }
+  // 무거운 기체(이산화탄소·이산화황·염소)는 바닥에 고였다가 천천히 공기에 섞인다
+  if (GAS_DENS[v] > HEAVY_GAS_DENS && d > 1 && Math.random() < CO2_FADE) { g[i] = EMPTY; return; }
   if (v === NITR) {
     // 막 끓어 나온 차가운 질소는 공기보다 무거워 바닥으로 깔린다
     if (temp[i] < NITR_COLD) { heavySink(world, i, x, y, COLD_NITR_DENS); return; }
     if (temp[i] > 0 && Math.random() < NITR_FADE) { g[i] = EMPTY; return; }
-    if (Math.random() > NITR_RISE) { gasSideways(world, i, x, y, Math.random() < 0.5 ? 1 : -1); return; }
   }
+  const lift = 1 - d;
+  const convect = lift > 0 ? Math.min(1, Math.max(0, (temp[i] - CONVECT_FROM) / CONVECT_SPAN)) * CONVECT_K : 0;
+  // 움직이는 중이 아니면, 뒤를 받치는 같은 기체(뜨면 아래, 가라앉으면 위)가 있는 덩어리만
+  // 부력으로 떠나고, 옅게 흩어진 칸이나 천장·바닥에 한 줄로 붙은 칸은 거의 퍼지기만 한다
+  const pull = lift * lift * (lift > 0 ? BUOY_K : SINK_K);
+  const keeps = pull >= MOMENTUM_MIN;
+  const moving = keeps && world.vy[i] !== 0;
+  const same = moving ? 2 : sameBehind(world, i, y, v, lift > 0 ? 1 : -1);
+  const directed = pull * PARCEL[same] + convect;
+  if (Math.random() >= Math.min(BUOY_MAX, directed)) { gasDiffuse(world, i, x, y); return; }
+  const to = d > 1 ? heavySink(world, i, x, y, d) : gasRise(world, i, x, y, d);
+  if (to >= 0 && same > 0 && keeps) world.vy[to] = GAS_MOVING; // 덩어리가 떠나면 기세가 붙는다(막히면 각 함수가 지운다)
+}
+
+/** 위로(또는 비스듬히 위로) 옮긴다. 옮긴 칸 번호, 못 오르면 -1. */
+function gasRise(world, i, x, y, d) {
+  const { w, g, vy } = world;
   const dir = Math.random() < 0.5 ? 1 : -1;
-  if (y === 0) { gasSideways(world, i, x, 0, dir); return; }
+  if (y === 0) { vy[i] = 0; gasSideways(world, i, x, 0, dir); return -1; }
   const up = i - w;
   const above = g[up];
-  if (above === EMPTY) {
-    world.mv(i, up);
-    // 수소·헬륨은 아주 가벼워 한 틱에 두 칸까지 오른다
-    if (d < LIGHT_GAS_DENS && y >= 2 && g[up - w] === EMPTY) world.mv(up, up - w);
-  } else if (isFluidLiquid(world, up)) {
-    world.sw(i, up); // 기포 부력: 기체가 액체를 뚫고 떠오름
-  } else if (IS_GAS[above] && GAS_DENS[above] > d + GAS_SWAP_GAP) {
-    world.sw(i, up); // 더 무거운 기체 위로 올라감
-  } else if (!gasSideways(world, i, x, y - 1, dir)) {
-    gasSideways(world, i, x, y, dir);
+  if (above === EMPTY) { world.mv(i, up); return up; }
+  if (isFluidLiquid(world, up)) { world.sw(i, up); return up; } // 기포 부력: 기체가 액체를 뚫고 떠오름
+  if (IS_GAS[above] && GAS_DENS[above] > d + GAS_SWAP_GAP) { world.sw(i, up); return up; } // 더 무거운 기체 위로
+  for (let s = 0; s < 2; s++) { // 비스듬히 위로
+    const nx = x + (s === 0 ? dir : -dir);
+    if (nx < 0 || nx >= w) continue;
+    const k = up - x + nx;
+    if (g[k] === EMPTY) { world.mv(i, k); return k; }
   }
+  // 앞에서 솟는 중인 같은 기체에 막혔으면 기세를 지닌 채 기다린다
+  if (above === g[i] && vy[up] !== 0) return i;
+  vy[i] = 0; // 막혔다: 멈춘 기체가 된다
+  gasSideways(world, i, x, y, dir);
+  return -1;
+}
+
+/** 움직이는 방향의 반대쪽(dy: 1이면 아래) 두 칸 가운데 같은 기체 수(한 칸 떨어져도 덩어리로 본다). */
+function sameBehind(world, i, y, v, dy) {
+  const { w, h, g } = world;
+  let n = 0;
+  for (let s = 1; s <= 2; s++) {
+    const yy = y + dy * s;
+    if (yy >= 0 && yy < h && g[i + dy * s * w] === v) n++;
+  }
+  return n;
+}
+
+/** 사방 한 칸으로 퍼진다: 빈칸이면 옮기고, 다른 기체면 가끔 자리를 바꿔 섞인다. */
+function gasDiffuse(world, i, x, y) {
+  const { w, h, g } = world;
+  const [dx, dy] = DIFF_DIRS[(Math.random() * 4) | 0];
+  const nx = x + dx, ny = y + dy;
+  if (nx < 0 || nx >= w || ny < 0 || ny >= h) return;
+  const k = ny * w + nx;
+  const t = g[k];
+  if (t === EMPTY) world.mv(i, k);
+  else if (IS_GAS[t] && t !== g[i] && Math.random() < GAS_MIX) world.sw(i, k);
 }
 
 /** 무거운 기체(밀도 d)는 아래로 가라앉아 바닥에 고인다. */
 function heavySink(world, i, x, y, d) {
-  const { w, h, g } = world;
+  const { w, h, g, vy } = world;
   const dir = Math.random() < 0.5 ? 1 : -1;
   if (y + 1 < h) {
     const dn = i + w;
     const b = g[dn];
-    if (b === EMPTY) { world.mv(i, dn); return; }
-    if (IS_GAS[b] && GAS_DENS[b] < d - GAS_SWAP_GAP) { world.sw(i, dn); return; } // 더 가벼운 기체 아래로
-    if (gasSideways(world, i, x, y + 1, dir)) return;
+    if (b === EMPTY) { world.mv(i, dn); return dn; }
+    if (IS_GAS[b] && GAS_DENS[b] < d - GAS_SWAP_GAP) { world.sw(i, dn); return dn; } // 더 가벼운 기체 아래로
+    for (let s = 0; s < 2; s++) { // 비스듬히 아래로
+      const nx = x + (s === 0 ? dir : -dir);
+      if (nx < 0 || nx >= w) continue;
+      const k = dn - x + nx;
+      if (g[k] === EMPTY) { world.mv(i, k); return k; }
+    }
+    if (b === g[i] && vy[dn] !== 0) return i; // 앞에서 가라앉는 중인 같은 기체를 기다린다
   }
-  // 바닥을 따라 액체처럼 낮은 곳으로 흘러간다
+  // 막혔다: 멈춘 기체가 되어 바닥을 따라 액체처럼 낮은 곳으로 흘러간다
+  vy[i] = 0;
   if (!heavyFlow(world, i, x, y, dir)) heavyFlow(world, i, x, y, -dir);
+  return -1;
 }
 
 const HEAVY_FLOW_RANGE = 3;
@@ -392,17 +455,28 @@ function gasSideways(world, i, x, yy, dir) {
   return false;
 }
 
-/** 위쪽 행부터(위로 올라간 기체를 같은 틱에 또 옮기지 않게). */
+/**
+ * 계산 순서를 틱마다 가로·세로로 번갈아 뒤집는다. 한 방향으로만 훑으면 빽빽한 기체가
+ * 훑는 쪽(왼쪽·위)으로는 한 틱에 줄줄이 밀려가고 반대쪽으로는 못 가서 한쪽 벽에 쏠린다.
+ * 한 틱에 두 번 옮겨지는 것은 stamp가 막는다.
+ */
 export function gasPhase(world) {
   world.tick++;
-  const { w, g, stamp } = world;
+  const { w, g, stamp, tick } = world;
   const c = world.counts;
   if (GAS_LIST.every((v) => c[v] === 0)) return;
-  for (let y = world.rowMin; y <= world.rowMax; y++) {
+  const xRev = (tick & 1) === 1, yRev = (tick & 2) === 2;
+  const y0 = yRev ? world.rowMax : world.rowMin, y1 = yRev ? world.rowMin - 1 : world.rowMax + 1, dy = yRev ? -1 : 1;
+  for (let y = y0; y !== y1; y += dy) {
     const ns = awakeSpans(world, y, spans);
-    for (let s = 0; s < ns; s++) for (let x = spans[s * 2], xe = spans[s * 2 + 1]; x < xe; x++) {
-      const i = y * w + x;
-      if (IS_GAS[g[i]] && stamp[i] !== world.tick) gasRiseOne(world, i, x, y);
+    for (let q = 0; q < ns; q++) {
+      const s = xRev ? ns - 1 - q : q;
+      const xs = spans[s * 2], xe = spans[s * 2 + 1];
+      for (let k = xs; k < xe; k++) {
+        const x = xRev ? xe - 1 - (k - xs) : k;
+        const i = y * w + x;
+        if (IS_GAS[g[i]] && stamp[i] !== tick) gasRiseOne(world, i, x, y);
+      }
     }
   }
 }

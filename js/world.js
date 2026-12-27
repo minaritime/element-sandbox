@@ -69,7 +69,7 @@ export class World {
       for (let x = x0; x < x1; x++) {
         const dx = x - cx;
         if (dx * dx + dy * dy > r2) continue;
-        if (sparse && Math.random() < 0.4) continue;
+        if (sparse && radius > 0 && Math.random() < 0.4) continue; // 한 칸 브러시는 늘 찍힌다
         const i = y * this.w + x;
         // 전기를 칠하면 원래 칸을 기억했다가 불꽃이 지나간 뒤 되돌린다(빈칸이면 사라짐)
         const under = element === SPRK ? this.g[i] : 0;

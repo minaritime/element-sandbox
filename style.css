@@ -30,11 +30,13 @@ html, body {
 }
 
 .stage {
+  position: relative;
   display: grid;
   place-items: center;
   background: #000;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 #sim {
@@ -42,7 +44,18 @@ html, body {
   touch-action: none;
   cursor: crosshair;
   display: block;
+  transform-origin: 0 0;
 }
+#sim.grab { cursor: grabbing; }
+
+.brush-ring {
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.brush-ring.round { border-radius: 50%; }
+.brush-ring[hidden] { display: none; }
 
 .sidebar {
   background: var(--panel);

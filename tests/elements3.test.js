@@ -87,7 +87,7 @@ const CASES = [
     (w) => count(w, E.NITG) < 50],
   ['니트로글리세린은 가만히 두면 그대로', (w) => { box(w, 10, 20, 29, 27, true); fill(w, 10, 25, 29, 27, E.NITG); }, 200,
     (w) => count(w, E.NITG) === 60],
-  ['프로판은 바닥에 가라앉는다', (w) => { fill(w, 0, 28, W - 1, H - 1, E.STONE); fill(w, 15, 5, 24, 9, E.PROP); }, 120,
+  ['프로판은 바닥에 가라앉는다', (w) => { fill(w, 0, 28, W - 1, H - 1, E.STONE); fill(w, 15, 5, 24, 9, E.PROP); }, 180,
     (w) => count(w, E.PROP) > 0 && meanY(w, E.PROP) > 20],
   ['바닥에 고인 프로판은 불꽃에 폭발하듯 탄다', (w) => { fill(w, 0, 28, W - 1, H - 1, E.STONE); fill(w, 5, 25, 34, 27, E.PROP); put(w, 4, 27, E.FIRE); }, 40,
     (w) => count(w, E.PROP) < 30],

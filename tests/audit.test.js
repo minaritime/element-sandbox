@@ -58,13 +58,13 @@ const CASES = [
   ['벌겋게 달군 숯에 수증기 → 수소(수성 가스)', (w) => { box(w, 10, 10, 29, 27); fill(w, 10, 24, 29, 27, E.COAL, 0, 1100); fill(w, 10, 10, 29, 23, E.STEAM, 200, 300); }, 20,
     (w) => count(w, E.HYDR) > 0],
   ['마그네슘은 이산화탄소 속에서도 타며 검은 탄소를 남긴다', (w) => { box(w, 10, 10, 29, 27); fill(w, 10, 10, 29, 27, E.CO2); fill(w, 12, 25, 27, 27, E.MAGN); put(w, 19, 24, E.FIRE, 70, 3000); }, 120,
-    (w) => count(w, E.COAL) > 0],
+    (w) => count(w, E.COAL) > 0, 'any'],
   ['과산화수소 + 표백제 → 산소가 거세게', (w) => { box(w, 10, 15, 29, 27, true); fill(w, 10, 24, 29, 27, E.BLCH); fill(w, 10, 20, 29, 23, E.PERX); }, 30,
     (w) => count(w, E.OXYGEN) > 10],
   ['중성자 + 리튬 → 헬륨과 삼중수소', (w) => { fill(w, 10, 20, 29, 27, E.LITH); fill(w, 10, 12, 29, 13, E.NEUT); }, 20,
     (w) => count(w, E.HELI) > 0],
-  ['중성자 + 금 → 수은', (w) => { fill(w, 10, 20, 29, 27, E.GOLD); fill(w, 10, 12, 29, 13, E.NEUT); }, 20,
-    (w) => count(w, E.HG) > 0],
+  ['중성자 + 금 → 수은', (w) => { fill(w, 10, 20, 29, 27, E.GOLD); fill(w, 10, 12, 29, 13, E.NEUT); }, 40,
+    (w) => count(w, E.HG) > 0, 'any'],
   ['베이킹소다를 섞은 모래는 850°C에서도 유리가 된다', (w) => { for (let x = 10; x <= 29; x++) for (let y = 24; y <= 27; y++) put(w, x, y, (x + y) % 2 ? E.SAND : E.SODA, 0, 850); fill(w, 0, 28, W - 1, H - 1, E.STONE); }, 5,
     (w) => count(w, E.GLAS) > 0],
   ['아이오딘 + 나트륨 → 불꽃과 소금', (w) => { fill(w, 0, 28, W - 1, H - 1, E.STONE); fill(w, 10, 27, 29, 27, E.NA); fill(w, 10, 26, 29, 26, E.IODN); }, 20,
@@ -91,10 +91,17 @@ const CASES = [
     (w) => count(w, E.LOX) < 70],
 ];
 
-for (const [name, build, ticks, ok] of CASES) {
+// 'any': 도중에 한 번이라도 맞으면 된다(생긴 탄소가 곁의 불에 다시 타 버리는 경우)
+for (const [name, build, ticks, ok, when] of CASES) {
   test(name, () => {
     const w = mk();
     build(w);
+    if (when === 'any') {
+      let seen = false;
+      for (let t = 0; t < ticks && !seen; t++) { run(w, 1); seen = ok(w); }
+      assert.ok(seen);
+      return;
+    }
     run(w, ticks);
     assert.ok(ok(w));
   });

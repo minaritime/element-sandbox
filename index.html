@@ -11,6 +11,7 @@
   <main class="app">
     <div class="stage" id="stage">
       <canvas id="sim" width="400" height="300"></canvas>
+      <div class="brush-ring" id="brushRing" hidden></div>
     </div>
     <aside class="sidebar">
       <header class="side-head">
@@ -25,6 +26,10 @@
       <div class="row two">
         <button type="button" id="brushDown">브러시 −</button>
         <button type="button" id="brushUp">브러시 +</button>
+      </div>
+      <div class="row two">
+        <button type="button" id="zoomOut">확대 −</button>
+        <button type="button" id="zoomIn">확대 +</button>
       </div>
       <button type="button" class="wide" id="pause">❚❚ 일시정지 (Space)</button>
       <div class="row speeds" id="speeds"></div>

@@ -25,13 +25,16 @@ const meanY = (w, v) => {
   return n ? s / n : -1;
 };
 
-test('이산화탄소는 가라앉고 질소는 떠오른다', () => {
+test('이산화탄소는 가라앉고 질소는 공기처럼 퍼진다', () => {
   const w = mk();
   fill(w, 5, 12, 10, 16, E.CO2);
   fill(w, 25, 12, 30, 16, E.NITR, 0, 22);
   run(w, 80);
   assert.ok(meanY(w, E.CO2) > 20, `CO2 평균 높이 ${meanY(w, E.CO2)}`);
-  assert.ok(count(w, E.NITR) === 0 || meanY(w, E.NITR) < 14);
+  // 질소는 공기와 밀도가 거의 같아 뜨지도 가라앉지도 않고 위아래로 퍼진다(처음엔 12~16행)
+  const rows = new Set();
+  for (let i = 0; i < w.g.length; i++) if (w.g[i] === E.NITR) rows.add(Math.floor(i / w.w));
+  assert.ok(count(w, E.NITR) === 0 || (rows.size > 5 && Math.abs(meanY(w, E.NITR) - 14) < 5), `질소 행 ${rows.size}, 평균 ${meanY(w, E.NITR)}`);
 });
 
 test('재와 나트륨은 물에 뜨고 모래·녹은 금속은 가라앉는다', () => {

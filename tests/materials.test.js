@@ -91,9 +91,10 @@ test('헬륨·수소는 공기 위로, 염소는 바닥으로 간다', () => {
   fill(w, 5, 12, 9, 16, E.HELI);
   fill(w, 15, 12, 19, 16, E.HYDR);
   fill(w, 25, 12, 29, 16, E.CL2);
-  run(w, 60);
-  assert.ok(meanY(w, E.HELI) < 8, `헬륨 ${meanY(w, E.HELI)}`);
-  assert.ok(meanY(w, E.HYDR) < 8, `수소 ${meanY(w, E.HYDR)}`);
+  run(w, 120);
+  // 처음 평균 14행. 가벼운 기체는 천장에 한 줄로 붙지 않고 위쪽에 구름처럼 퍼진다
+  assert.ok(meanY(w, E.HELI) < 10, `헬륨 ${meanY(w, E.HELI)}`);
+  assert.ok(meanY(w, E.HYDR) < 10, `수소 ${meanY(w, E.HYDR)}`);
   assert.ok(meanY(w, E.CL2) > 22, `염소 ${meanY(w, E.CL2)}`);
 });
 

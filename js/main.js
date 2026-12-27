@@ -11,7 +11,8 @@ import { PRESETS, applyPreset } from './presets.js';
 const TICKS_PER_SECOND = 60;
 const INFO_INTERVAL_MS = 100;
 const STEP_BUDGET_MS = 11; // 렌더와 브라우저 몫을 남긴 60fps 한 프레임 안의 시뮬레이션 시간
-const BRUSH_MIN = 1, BRUSH_MAX = 40;
+const BRUSH_MIN = 0, BRUSH_MAX = 40; // 0이면 한 칸만
+const ZOOMS = [1, 1.5, 2, 3, 4, 6, 8, 12, 16];
 
 const world = new World(GRID_W, GRID_H);
 const state = {
@@ -25,6 +26,10 @@ const state = {
   pointerCell: null,
   acc: 0,
   group: -1,
+  zoomIdx: 0,
+  panX: 0, // 확대한 캔버스를 옮긴 거리(화면 px)
+  panY: 0,
+  dragging: null, // 오른쪽·가운데 단추로 끌어 옮기는 중
 };
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('sim'));
@@ -40,6 +45,53 @@ function fitCanvas() {
   const s = scale >= 2 ? Math.floor(scale * 2) / 2 : scale;
   canvas.style.width = `${Math.floor(GRID_W * s)}px`;
   canvas.style.height = `${Math.floor(GRID_H * s)}px`;
+  applyView();
+}
+
+// ── 확대: 캔버스에 transform만 걸어 그림판처럼 키운다(시뮬레이션·렌더는 그대로) ──
+const brushRing = document.getElementById('brushRing');
+
+/** 확대한 그림이 캔버스 자리를 늘 덮도록 옮긴 거리를 묶는다. */
+function clampPan() {
+  const z = ZOOMS[state.zoomIdx];
+  const cw = canvas.offsetWidth, ch = canvas.offsetHeight;
+  state.panX = Math.min(0, Math.max(cw * (1 - z), state.panX));
+  state.panY = Math.min(0, Math.max(ch * (1 - z), state.panY));
+}
+function applyView() {
+  clampPan();
+  const z = ZOOMS[state.zoomIdx];
+  canvas.style.transform = z === 1 ? '' : `translate(${state.panX}px, ${state.panY}px) scale(${z})`;
+  updateBrushRing();
+}
+/** 화면 좌표(cx, cy)가 가리키는 곳을 그대로 둔 채 확대 단계를 바꾼다. */
+function zoomAt(d, cx, cy) {
+  const next = Math.max(0, Math.min(ZOOMS.length - 1, state.zoomIdx + d));
+  if (next === state.zoomIdx) return;
+  const r = canvas.getBoundingClientRect();
+  const z0 = ZOOMS[state.zoomIdx], z1 = ZOOMS[next];
+  const left = r.left - state.panX, top = r.top - state.panY; // 확대하지 않은 캔버스 자리
+  const px = cx ?? left + canvas.offsetWidth / 2, py = cy ?? top + canvas.offsetHeight / 2;
+  state.panX = px - left - ((px - r.left) / z0) * z1;
+  state.panY = py - top - ((py - r.top) / z0) * z1;
+  state.zoomIdx = next;
+  applyView();
+}
+
+/** 브러시가 칠할 범위를 칸 테두리에 맞춰 보여 준다. */
+function updateBrushRing() {
+  const c = state.pointerCell;
+  if (!c || !c.inside || state.dragging) { brushRing.hidden = true; return; }
+  const r = canvas.getBoundingClientRect();
+  const s = stage.getBoundingClientRect();
+  const cell = r.width / GRID_W;
+  const span = (state.brush * 2 + 1) * cell;
+  brushRing.hidden = false;
+  brushRing.style.width = `${span}px`;
+  brushRing.style.height = `${span}px`;
+  brushRing.style.left = `${r.left - s.left + (c.x - state.brush) * cell}px`;
+  brushRing.style.top = `${r.top - s.top + (c.y - state.brush) * cell}px`;
+  brushRing.classList.toggle('round', state.brush >= 2);
 }
 new ResizeObserver(fitCanvas).observe(stage);
 
@@ -93,6 +145,8 @@ const pauseBtn = document.getElementById('pause');
 pauseBtn.addEventListener('click', togglePause);
 document.getElementById('brushDown').addEventListener('click', () => adjustBrush(-1));
 document.getElementById('brushUp').addEventListener('click', () => adjustBrush(1));
+document.getElementById('zoomOut').addEventListener('click', () => zoomAt(-1));
+document.getElementById('zoomIn').addEventListener('click', () => zoomAt(1));
 document.getElementById('clear').addEventListener('click', () => world.clear());
 const info = document.getElementById('info');
 
@@ -121,7 +175,7 @@ function setElement(eid) {
   if (gi !== undefined && gi !== state.group) showGroup(gi);
   else refreshButtons();
 }
-function adjustBrush(d) { state.brush = Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, state.brush + d)); }
+function adjustBrush(d) { state.brush = Math.max(BRUSH_MIN, Math.min(BRUSH_MAX, state.brush + d)); updateBrushRing(); }
 function togglePause() { state.paused = !state.paused; refreshButtons(); }
 
 function refreshButtons() {
@@ -143,19 +197,49 @@ function cellAt(ev) {
 }
 
 canvas.addEventListener('pointerdown', (ev) => {
+  if (ev.button === 1 || ev.button === 2) { // 오른쪽·가운데 단추로 끌면 확대한 화면을 옮긴다
+    if (state.zoomIdx === 0) return;
+    ev.preventDefault();
+    canvas.setPointerCapture(ev.pointerId);
+    state.dragging = { x: ev.clientX, y: ev.clientY, panX: state.panX, panY: state.panY };
+    canvas.classList.add('grab');
+    updateBrushRing();
+    return;
+  }
   if (ev.button !== 0) return;
   canvas.setPointerCapture(ev.pointerId);
   state.painting = true;
   state.lastCell = null;
   state.pointerCell = cellAt(ev);
 });
-canvas.addEventListener('pointermove', (ev) => { state.pointerCell = cellAt(ev); });
-canvas.addEventListener('pointerleave', () => { if (!state.painting) state.pointerCell = null; });
-const stopPaint = () => { state.painting = false; state.lastCell = null; };
+canvas.addEventListener('pointermove', (ev) => {
+  const d = state.dragging;
+  if (d) {
+    state.panX = d.panX + ev.clientX - d.x;
+    state.panY = d.panY + ev.clientY - d.y;
+    applyView();
+    return;
+  }
+  state.pointerCell = cellAt(ev);
+  updateBrushRing();
+});
+canvas.addEventListener('pointerleave', () => { if (!state.painting) { state.pointerCell = null; updateBrushRing(); } });
+const stopPaint = () => {
+  state.painting = false;
+  state.lastCell = null;
+  if (state.dragging) { state.dragging = null; canvas.classList.remove('grab'); }
+};
 canvas.addEventListener('pointerup', stopPaint);
 canvas.addEventListener('pointercancel', stopPaint);
 canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
-canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); adjustBrush(ev.deltaY < 0 ? 1 : -1); }, { passive: false });
+canvas.addEventListener('mousedown', (ev) => { if (ev.button === 1) ev.preventDefault(); }); // 가운데 단추 자동 스크롤 막기
+// 휠은 브러시 크기, Ctrl+휠(노트북 터치패드 오므리기 포함)은 그림판처럼 마우스 자리를 중심으로 확대
+canvas.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const d = ev.deltaY < 0 ? 1 : -1;
+  if (ev.ctrlKey || ev.metaKey) zoomAt(d, ev.clientX, ev.clientY);
+  else adjustBrush(d);
+}, { passive: false });
 
 window.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -166,6 +250,8 @@ window.addEventListener('keydown', (ev) => {
   else if (key === 'delete') world.clear();
   else if (key === '[') adjustBrush(-1);
   else if (key === ']') adjustBrush(1);
+  else if (key === '=' || key === '+') zoomAt(1);
+  else if (key === '-') zoomAt(-1);
   else if (key === 'v') state.viewMode = (state.viewMode + 1) % VIEW_NAMES.length;
 });
 
@@ -181,7 +267,8 @@ function paintFrame() {
 // ── 화면 정보 ──
 let fps = 0, fpsFrames = 0, fpsSince = performance.now();
 function infoText() {
-  const lines = [`FPS:${fps}  브:${state.brush}`, `보기: ${VIEW_NAMES[state.viewMode]}  [V키]`];
+  const brush = state.brush === 0 ? '1칸' : state.brush;
+  const lines = [`FPS:${fps}  브:${brush}  확대:${ZOOMS[state.zoomIdx]}×`, `보기: ${VIEW_NAMES[state.viewMode]}  [V키]`];
   const c = state.pointerCell;
   if (c && c.inside) {
     const i = c.y * GRID_W + c.x;
