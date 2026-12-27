@@ -1,5 +1,5 @@
 // 프리셋을 짓는 도구: 사각형, 그릇, 선, 바닥(400×300 격자 기준).
-import { STONE, ELEMENT_BY_ID } from './elements.js';
+import { STONE, GLAS, CLNE, FIRE, ELEMENT_BY_ID } from './elements.js';
 
 export const SALTY = 220;  // 진한 소금물의 염분(life, 최대 255)
 
@@ -31,3 +31,19 @@ export function line(world, x0, y0, x1, y1, v, t = 2) {
 }
 
 export const floor = (world, top = 285) => rect(world, 0, top, world.w, world.h, STONE);
+
+/** 닫힌 상자(벽 두께 t). 안쪽은 x0+t..x1-t, y0+t..y1-t. */
+export function box(world, x0, y0, x1, y1, v = GLAS, t = 3) {
+  cup(world, x0, y0, x1, y1, v, t);
+  rect(world, x0, y0, x1, y0 + t, v);
+}
+
+/** 복제기 2×2(밑동 가운데 x, 바닥 y)가 원소 v를 끝없이 내놓는다. 불을 기억하면 꺼지지 않는 불씨. */
+export function source(world, x, y, v) {
+  rect(world, x - 1, y - 2, x + 1, y, CLNE, { life: v });
+}
+
+/** 꺼지지 않는 불씨(불을 기억한 복제기 버너). (x, y)는 버너 밑동 가운데. */
+export function pilot(world, x, y) {
+  rect(world, x - 1, y - 2, x + 2, y, CLNE, { life: FIRE });
+}

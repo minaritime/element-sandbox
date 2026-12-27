@@ -11,7 +11,7 @@ import {
   ACET, CO, H2S, ARGN, RADN, GSVP, BRVP, OBSD, PLAS, COTN, GALL, TITN, EMBR, ALGA, IVY, LMST,
   TEMP_MAX, QUENCH_STONE_TEMP, TNT_TRIGGER_PRESSURE, BATT_EXPLODE_TEMP, AMBIENT_TEMP,
   H2_IGNITE_TEMP, H2_BURN_PRESSURE, ASH_GROW_BOOST, NEUTRAL_SALT,
-  IS_GAS,
+  IS_GAS, KNO3, KMNO, ACTC, GLYC, ACTN, O3, N2O, XE, STYR, CORK, BAMB, MUSH, NCEL, ACVP,
 } from './elements.js';
 import { flowLiquid, forEachBottomUp } from './movement.js';
 
@@ -32,7 +32,10 @@ export function eachNeighbor4(world, x, y, fn) {
 const isIgniter = (v) => v === FIRE || v === LAVA || v === MOLT || v === SPRK || v === EMBR;
 
 /** 불꽃에 공기가 닿는가(빈칸·연기·산소). 공기 없는 불은 옆 가연물에 옮겨붙지 못해 겉면부터 탄다. */
-const feedsFire = (v) => v === EMPTY || v === SMOKE || v === OXYGEN;
+const feedsFire = (v) => v === EMPTY || v === SMOKE || v === OXYGEN || v === O3 || v === N2O;
+/** 공기 없이도 타는 것: 마그네슘(물·이산화탄소의 산소를 빼앗음), 면화약(분자 안에 산소를 지님). */
+const SELF_BURNING = (v) => v === MAGN || v === NCEL;
+const KNO3_FIRE = 0.08;          // 불 속 질산칼륨(2KNO₃ → 2KNO₂ + O₂)·과망간산칼륨: 내놓은 산소가 불길을 키운다
 
 const hasNeighbor = (world, x, y, pred) =>
   eachNeighbor4(world, x, y, (j) => pred(world.g[j]));
@@ -42,7 +45,7 @@ const AQUEOUS = new Set([WATER, ACID, PERX, BLCH, SYRP, MUD, VNGR, CUSL]);
 export const isWet = (world, x, y) => hasNeighbor(world, x, y, (v) => AQUEOUS.has(v));
 /** fireFueled 2: 수소·메탄·프로판·에탄올처럼 연기와 재 없이 타는 불. */
 export const CLEAN_FIRE = 2;
-export const CLEAN_FUELS = new Set([HYDR, METH, PROP, ETOH, AMMO]);
+export const CLEAN_FUELS = new Set([HYDR, METH, PROP, ETOH, AMMO, ACTN, NCEL]);
 
 /** 위치 목록을 모은다(반응 중 새로 생긴 칸은 이번 틱에 다시 처리하지 않게). */
 function collect(world, v) {
@@ -65,6 +68,7 @@ const MOLT_QUENCH_PRESSURE = 8; // 쇳물에 물이 닿으면 순식간에 끓�
 
 /** 뜨거운 액체가 물에 닿아 굳는다: 용암 → 돌, 쇳물 → 철·구리(life로 구분). */
 const DICE_BURST_PRESSURE = 6;
+const HOT_LIQUID_IGNITE = 400;
 const OBSIDIAN_QUENCH = 0.3;
 function quenchHot(world, j) {
   const { g, life, temp } = world;
@@ -109,6 +113,7 @@ export function lavaPhase(world) {
     for (let q = 0; q < k; q++) {
       const j = nb[q];
       const nv = g[j];
+      if (temp[i] < HOT_LIQUID_IGNITE && nv !== ICE && nv !== SNOW) continue; // 녹은 주석·비스무트(약 250°C)는 나무를 태우지 못한다
       if (nv === WOOD && Math.random() < 0.08) world.set(j, FIRE, 100);
       else if (nv === PLNT && Math.random() < 0.10) world.set(j, FIRE, 100);
       else if (nv === COAL && Math.random() < 0.06) world.set(j, FIRE, 180);
@@ -250,9 +255,9 @@ const METH_IGNITE_TEMP = 580;
 const PROP_IGNITE_TEMP = 470;  // 프로판 자연발화점
 // 가연성 기체의 자연발화점. 공기와 섞인 채 불붙으면 폭발하는 기체(AIR_BLAST)와 산소와 섞이면 폭발하는 기체
 const GAS_IGNITE = new Map([[HYDR, H2_IGNITE_TEMP], [METH, METH_IGNITE_TEMP], [PROP, PROP_IGNITE_TEMP],
-  [ACET, 305], [CO, 609], [H2S, 232], [GSVP, 280]]);
+  [ACET, 305], [CO, 609], [H2S, 232], [GSVP, 280], [ACVP, 465]]);
 const FUEL_GAS_LIST = [...GAS_IGNITE.keys()];
-const AIR_BLAST = new Set([METH, PROP, ACET, GSVP]);
+const AIR_BLAST = new Set([METH, PROP, ACET, GSVP, ACVP]);
 const OXY_ACETYLENE = 3100;      // 산소-아세틸렌 불꽃: 쇠를 녹여 자른다
 const AIR_ACETYLENE = 2400;
 const TORCH_SURFACE = 2800;      // 산소-아세틸렌 불꽃이 닿은 금속 겉면(열이 금방 퍼져도 녹는점을 넘게)
@@ -391,7 +396,7 @@ function fireNeighbors(world, i, x, y, st) {
     } else if (nv === NA) {
       st.fuel = true;
       if (Math.random() < 0.10) world.set(j, FIRE, 120, 880); // 나트륨은 노란 불꽃으로 탄다
-    } else if (nv === CO2 || nv === NITR || nv === HELI || nv === NEON || nv === ARGN || nv === RADN) {
+    } else if (nv === CO2 || nv === NITR || nv === HELI || nv === NEON || nv === ARGN || nv === RADN || nv === XE) {
       // 불연성 기체가 산소를 밀어내 불을 덮는다(소화기). 마그네슘 불은 CO₂ 속에서도 탄다
       // (이산화황은 불을 끄지 못하고, 염소는 오히려 연소를 돕는다)
       if (!isHotFire(world, i, x, y)) {
@@ -410,6 +415,16 @@ function fireNeighbors(world, i, x, y, st) {
         if (Math.random() < 0.3) world.set(j, STEAM, 180, 105);
         else world.set(j, WATER, 0, 30);
       }
+    } else if (nv === O3 || nv === N2O) {
+      // 오존·아산화질소: 불 속에서 갈라지며 산소를 내놓아 산소보다 세게 불을 돕는다(N₂O → N₂ + ½O₂)
+      st.oxygen = true; st.fuel = true;
+      if (Math.random() < 0.5) {
+        if (nv === O3 || Math.random() < 0.5) world.set(j, FIRE, 40, Math.max(temp[j], 1300));
+        else world.set(j, EMPTY, 0);
+      }
+    } else if (nv === KNO3 || nv === KMNO) {
+      st.oxygen = true; st.fuel = true;
+      if (Math.random() < KNO3_FIRE) { world.set(j, ASH, 0, Math.max(temp[j], 600)); spawnBeside(world, j, OXYGEN); }
     } else if (nv === OXYGEN) {
       st.oxygen = true; st.fuel = true;
       const r = Math.random();
@@ -460,7 +475,7 @@ function fireNeighbors(world, i, x, y, st) {
       st.fuel = true;
       const [p, fl, ft, by] = FUEL_INFO.get(nv);
       // 마그네슘은 물·이산화탄소에서도 산소를 빼앗아 탄다
-      if (Math.random() < p && (st.air || nv === MAGN)) {
+      if (Math.random() < p && (st.air || SELF_BURNING(nv))) {
         if (nv === SULF && Math.random() < SULF_TO_SO2) { world.set(j, SO2, 0, SO2_BURN_TEMP); return false; } // S + O₂ → SO₂
         world.set(j, FIRE, fl, ft ?? Math.max(temp[j], 800));
         if (CLEAN_FUELS.has(nv)) world.fireFueled[j] = CLEAN_FIRE;
@@ -498,6 +513,15 @@ const FUEL_INFO = new Map([
   [COTN, [0.60, 25, null, 0]],          // 솜: 눈 깜짝할 새 타 버린다
   [ALGA, [0.08, 60, null, 0]],
   [IVY, [0.15, 80, null, 0]],
+  // 12/27 다섯째
+  [GLYC, [0.05, 120, null, 0]],         // 글리세린: 끓는점이 높아 잘 안 붙지만 붙으면 오래 탄다
+  [ACTN, [0.50, 40, null, 0]],          // 아세톤: 휘발유만큼 쉽게 붙는다
+  [ACTC, [0.06, 200, null, 0]],         // 활성탄: 숯처럼 오래 벌겋게 탄다
+  [CORK, [0.10, 100, null, SMOKE]],
+  [STYR, [0.30, 60, null, SMOKE]],      // 스티로폼: 녹아내리며 검은 그을음
+  [BAMB, [0.15, 100, null, 0]],
+  [MUSH, [0.10, 60, null, 0]],
+  [NCEL, [1.00, 5, 1500, 0]],           // 면화약: 번쩍 하고 연기·재 없이 사라진다
 ]);
 
 /** j 옆 빈칸 하나에 v를 놓는다(타며 나오는 연기·기체). */

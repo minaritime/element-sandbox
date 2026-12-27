@@ -4,7 +4,7 @@ import {
   EMPTY, WATER, STONE, WOOD, FIRE, OXYGEN, STEAM, ACID, SALT, ASH, CO2, CL2, COAL, RUST, ALUM,
   PAPR, PLNT, MOSS, SEED, MUD, SOIL, DIAM, SPRK, LAVA, MOLT, ETOH, SMOKE, IGNITE,
   HYDR, METH, PROP, METL, MAGN, NITR, NA, KAL, LITH, PHOS, SAND, GLAS, HELI, IODINE_STAIN,
-  SODA, SUGR, LIME, IODN, YEST, SYRP, PERX, BLCH, LOX, AMMO, NEON, IODV, SPNG, GRPH, TUNG, SILV, FUNG, ALGA, IVY, ARGN, ACET, CO, H2S, GSVP, CESM,
+  SODA, SUGR, LIME, IODN, YEST, SYRP, PERX, BLCH, LOX, AMMO, NEON, IODV, SPNG, GRPH, TUNG, SILV, FUNG, ALGA, IVY, ARGN, ACET, CO, H2S, GSVP, CESM, XE, FISH, BAMB, MUSH, PLAT, KMNO, KMNS,
   IS_LIQUID, NEUTRAL_SALT, TEMP_MAX, ELEMENT_BY_ID, WET_PAPER, isAir,
 } from './elements.js';
 import { eachNeighbor4, CLEAN_FIRE } from './reactions.js';
@@ -61,8 +61,9 @@ const FUNGUS_ROT_FED = 0.0003;   // 먹을 것이 닿아 있으면 오래 산다
 const FUNGUS_DIE = 50;
 const FUNGUS_WATER_RADIUS = 4;
 
-export const isLiving = (v) => v === PLNT || v === MOSS || v === SEED || v === YEST || v === FUNG || v === ALGA || v === IVY;
-const isCatalyst = (v) => v === RUST || v === YEST || v === SILV;
+export const isLiving = (v) => v === PLNT || v === MOSS || v === SEED || v === YEST || v === FUNG || v === ALGA || v === IVY
+  || v === FISH || v === BAMB || v === MUSH;
+const isCatalyst = (v) => v === RUST || v === YEST || v === SILV || v === PLAT || v === KMNO || v === KMNS;
 const isFuel = (v) => IGNITE[v] > 0 || v === COAL || v === HYDR || v === METH || v === PROP || v === GRPH
   || v === ACET || v === CO || v === H2S || v === GSVP;
 const isSolidSurface = (v) => !isAir(v) && !IS_LIQUID[v];
@@ -419,7 +420,7 @@ function steam(world, i, x, y) {
 const HANDLERS = new Map([
   [SODA, soda], [SUGR, sugar], [SYRP, syrup], [YEST, yeast], [PERX, peroxide], [LIME, lime],
   [IODN, iodine], [IODV, iodineVapor], [AMMO, ammonia], [BLCH, bleach], [LOX, liquidOxygen],
-  [NEON, neon], [HELI, neon], [ARGN, neon], [SPNG, (w, i, x, y) => soakUp(w, i, x, y, SPONGE_CAP)], [GRPH, graphite], [TUNG, tungsten], [FUNG, fungus],
+  [NEON, neon], [HELI, neon], [ARGN, neon], [XE, neon], [SPNG, (w, i, x, y) => soakUp(w, i, x, y, SPONGE_CAP)], [GRPH, graphite], [TUNG, tungsten], [FUNG, fungus],
   [RUST, rust], [STEAM, steam],
 ]);
 const ACTIVE = new Uint8Array(256);

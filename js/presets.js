@@ -10,6 +10,7 @@ import { SALTY, rect, cup, line, floor } from './preset-kit.js';
 import * as more from './presets-more.js';
 import * as fresh from './presets-new.js';
 import * as e4 from './presets-e4.js';
+import * as e5 from './presets-e5.js';
 
 function volcano(world) {
   floor(world, 275);
@@ -222,16 +223,19 @@ const GROUPS = [
     ['프로판 누출', fresh.propaneLeak], ['마그네슘과 물', more.magnesiumWater],
     ['드라이아이스와 촛불', more.candlesDryIce], ['수소와 헬륨', more.hydrogenHelium],
     ['불꽃놀이', e4.fireworksShow], ['분진 폭발', e4.dustExplosion], ['산소-아세틸렌 절단', e4.acetyleneTorch],
+    ['백금 촉매 램프', e5.platinumLamp],
   ]],
   ['화학 반응', [
     ['산의 반응', acidLab], ['나트륨과 물', sodiumWater], ['테르밋', thermite],
     ['녹슬기', rusting], ['나트륨·칼륨과 염소', more.alkaliChlorine],
     ['물속의 인', more.phosphorusJar], ['염소 가스 누출', more.chlorineLeak],
     ['구리 도금', e4.copperPlating], ['브로민 증기', e4.bromineVapor], ['카바이드 등', e4.carbideLamp],
+    ['과망간산칼륨 세 접시', e5.permanganateDishes], ['플루오린', e5.fluorineLab],
   ]],
   ['부엌과 생활', [
     ['설탕과 진한 산', fresh.sugarAcid],
     ['과산화수소와 촉매', fresh.peroxideCatalysts], ['효모 발효', fresh.yeastFerment],
+    ['스티로폼과 아세톤', e5.styrofoamAcetone],
   ]],
   ['전기', [
     ['전기 회로', circuit], ['맹물과 소금물', freshVsSalt], ['달아오르는 쇠막대', glowingMetal],
@@ -240,8 +244,9 @@ const GROUPS = [
   ['자연', [
     ['화산과 바다', volcano], ['빙하와 용암', glacierLava], ['비 오는 들판', rainyField],
     ['해조류 수조', e4.algaeTank], ['덩굴 오르는 집', e4.ivyHouse],
+    ['물고기 수조', e5.fishTank], ['대나무 숲과 버섯', e5.bambooGrove],
   ]],
-  ['장치', [['끝없는 폭포', more.endlessFalls], ['자석과 퀴리 온도', e4.magnetCurie]]],
+  ['장치', [['끝없는 폭포', more.endlessFalls], ['자석과 퀴리 온도', e4.magnetCurie], ['레이저', e5.laserLab]]],
   ['핵', [['핵대피소', nuclearShelter]]],
 ];
 

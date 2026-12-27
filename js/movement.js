@@ -5,7 +5,7 @@ import {
   SALT, ASH, HYDR, NITR, CO2, SNOW, LN2, MOLT, DENS, ETOH, HG, MUD, LWAX, GAS_LIST, FREEZE_PT,
   GAS_DENS, HEAVY_GAS_DENS, IS_GAS, IS_LIQUID, IS_GRAV, isAir, AMBIENT_TEMP,
   GRAVITY, AIR_DRAG, WATER_DRAG, DENSE_FLUID_DRAG, MAX_VELOCITY,
-  LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE, FEPW, FEPW_HELD,
+  LIQUID_FALL_SPEED, LIQUID_FLOW_RANGE, SALT_DISSOLVE, FEPW, FEPW_HELD, IS_FLOATER, GLYC, HONY,
 } from './elements.js';
 import { awakeSpans } from './chunks.js';
 
@@ -68,6 +68,8 @@ export function updateVelocities(world) {
       // 액체는 속도 없이 매 틱 정해진 칸만큼 흐르므로 vy를 쓰지 않는다(빨리 잠들게 0으로).
       // 기체는 vy에 솟는 중이라는 표시를 지니므로 그대로 둔다(기체 단계가 관리)
       if (IS_GRAV[v] === 0) { if (!IS_GAS[v]) vy[i] = 0; continue; }
+      // 뜨는 조각 덩어리는 아래 칸의 속도를 물려받아 한 덩어리로 떠오른다(아래 행부터 훑으므로 이미 갱신됨)
+      if (IS_FLOATER[v] && b === v) { vy[i] = vy[i + w]; continue; }
       const myD = DENS[v];
       let med;
       if (falling) med = 10;
@@ -142,8 +144,9 @@ function gravFallOne(world, i0, x0, y0) {
   if (v === SALT && saltReact(world, i0, x0, y0)) return;
   if (v === FEPW && world.life[i0] >= FEPW_HELD) { vy[i0] = 0; return; } // 자석에 붙었거나 끌려가는 철가루
   if (g[i0] !== v) return;
-  const floorFall = v !== ICE;   // 얼음만 부력으로 떠오를 수 있음
-  const densitySwap = v === ICE;
+  const floats = v === ICE || IS_FLOATER[v] === 1;
+  const floorFall = !floats;     // 얼음·스티로폼·코르크만 부력으로 떠오를 수 있음
+  const densitySwap = floats;
   const myD = DENS[v];
   const speed = vy[i0];
   let dir = speed > 0 ? 1 : speed < 0 ? -1 : 0;
@@ -164,6 +167,7 @@ function gravFallOne(world, i0, x0, y0) {
     if (ny < 0 || ny >= h) { vy[i] = 0; break; }
     const j = ny * w + x;
     const t = g[j];
+    if (dir === -1 && IS_FLOATER[v] && isAir(t)) { vy[i] = 0; break; } // 떠오른 조각은 수면에서 멈춘다
     if (t === EMPTY) {
       let far = ny, k = 1;
       while (k < steps) {
@@ -189,7 +193,7 @@ function gravFallOne(world, i0, x0, y0) {
         world.sw(i, j); y = ny; i = j; steps--; continue;
       }
     }
-    if (dir !== 1) { vy[i] *= 0.4; break; }
+    if (dir !== 1 || IS_FLOATER[v]) { vy[i] *= 0.4; break; } // 뜨는 조각은 미끄러지지 않고 모양을 지킨다
     const d = Math.random() < 0.5 ? 1 : -1;
     let moved = false;
     for (let s = 0; s < 2 && !moved; s++) {
@@ -224,6 +228,7 @@ const liqSink = (c, dv) => isAir(c) || (IS_LIQUID[c] === 1 && DENS[c] < dv);
 export function flowLiquid(world, i0, x0, y0) {
   const { w, h, g } = world;
   const v = g[i0];
+  const range = FLOW_RANGE[v];
   const dv = DENS[v];
   // 빠른 길: 아래·대각 아래로 못 가고 양옆도 막혔으면(꽉 찬 물 안쪽) 할 일이 없다
   const left = x0 > 0 ? g[i0 - 1] : STONE, right = x0 < w - 1 ? g[i0 + 1] : STONE;
@@ -265,7 +270,7 @@ export function flowLiquid(world, i0, x0, y0) {
   for (let s = 0; s < 2; s++) {
     const di = s === 0 ? first : -first;
     let far = x, drop = -1;
-    for (let dist = 1; dist <= LIQUID_FLOW_RANGE; dist++) {
+    for (let dist = 1; dist <= range; dist++) {
       const nx = x + di * dist;
       if (nx < 0 || nx >= w || !isOpen(g[y * w + nx])) break;
       far = nx;
@@ -285,13 +290,23 @@ const isOpen = (v) => v === EMPTY || IS_GAS[v] === 1;
 const FLOWS = new Uint8Array(256);
 // 산은 부식 반응과 함께 reactions에서 흐른다
 for (let v = 0; v < 256; v++) FLOWS[v] = IS_LIQUID[v] && v !== ACID ? 1 : 0;
-const MUD_FLOW = 0.35; // 진흙은 끈적해서 가끔만 흐른다
+// 끈적한 액체는 가끔만 흐른다(틱마다 흐를 확률)
+const FLOW_PROB = new Float32Array(256).fill(1);
+FLOW_PROB[MUD] = 0.35;
+FLOW_PROB[GLYC] = 0.3;   // 글리세린: 물의 약 1400배 점도
+FLOW_PROB[HONY] = 0.05;  // 꿀: 물의 수천 배 점도
+// 한 번 흐를 때 옆으로 갈 수 있는 거리(끈적할수록 짧다)
+const FLOW_RANGE = new Uint8Array(256).fill(LIQUID_FLOW_RANGE);
+FLOW_RANGE[GLYC] = 4;
+FLOW_RANGE[HONY] = 1;
 
 /** 물·기름·용암 흐름(산은 부식 반응과 함께 reactions에서 처리). */
 export function liquidPhase(world) {
   world.tick++;
   forEachBottomUp(world, FLOWS, (i, x, y) => {
-    if (world.g[i] === MUD && Math.random() > MUD_FLOW) return;
+    // 끈적한 액체는 가끔만 흐른다(공중에서는 그대로 떨어진다)
+    const below = y + 1 < world.h ? world.g[i + world.w] : STONE;
+    if (Math.random() > FLOW_PROB[world.g[i]] && !isAir(below)) return;
     if (world.temp[i] < FREEZE_PT[world.g[i]]) return; // 어는점 아래에서는 굳어 흐르지 않는다
     flowLiquid(world, i, x, y);
   });

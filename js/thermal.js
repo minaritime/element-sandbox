@@ -5,6 +5,7 @@ import {
   LN2_BOIL, IRON_MELT, IRON_FREEZE, COPPER_FREEZE, CO2, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH,
   SULF, MAGN, MOSS, MUD, SOIL, BRCK, DIAM, DICE, GOLD, LEAD, ALUM, HEAT, COOL, HEATER_TEMP, COOLER_TEMP,
   HG, SMOKE, AMALGAM, SUGR, LITH, SPNG, TUNG, SILV, LOX, RUST, ACID, ZINC, TITN, FEPW,
+  NICK, TIN, PLAT, BISM, QRTZ, CERA, BISM_CRYSTAL, ACTC, GLYC, ACTN, CORK, BAMB, MUSH, STYR,
   AMBIENT_TEMP, HEAT_RATE, AMBIENT_LOSS, TEMP_MIN, TEMP_MAX, ICE_COLD,
   RADIANT_T0, RADIANT_RATE, RADIANT_MAX_GAIN, RADIANT_RADIUS,
   LAVA_SOLIDIFY_PROB, STONE_MELT_TEMP, STONE_MELT_PROB, COPPER_MELT_TEMP,
@@ -285,7 +286,8 @@ const HAS_TRANSITION = new Uint8Array(256);
 for (const v of [WATER, STEAM, ICE, LAVA, STONE, SALT, SAND, GLAS, METL, WIRE, WOOD, PLNT, OIL, COAL,
   SNOW, LN2, MOLT, NA, SEED, KAL, PHOS, PAPR, WAX, LWAX, RUBR, ETOH, SULF, MAGN, MOSS,
   MUD, SOIL, DIAM, DICE, GOLD, LEAD, ALUM, CO2, NITR, HG,
-  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN, RUST, ACID, ZINC, TITN, FEPW]) HAS_TRANSITION[v] = 1;
+  SUGR, LITH, SPNG, TUNG, SILV, LOX, OXYGEN, RUST, ACID, ZINC, TITN, FEPW,
+  NICK, TIN, PLAT, BISM, QRTZ, CERA, ACTC, GLYC, ACTN, CORK, BAMB, MUSH, STYR]) HAS_TRANSITION[v] = 1;
 
 const HG_BOIL = 357;        // 수은 끓는점: 아말감을 달구면 수은만 날아가고 금이 남는다
 const CHAR_TEMP = 400;      // 공기 없이 달군 나무는 숯이 된다
@@ -294,7 +296,14 @@ const ETOH_BOIL = 78;
 
 // 녹은 금속의 종류(life 번호) → [굳으면 될 원소, 어는점]
 const MOLT_KINDS = [[METL, IRON_FREEZE], [WIRE, COPPER_FREEZE], [GOLD, 1050], [LEAD, 320], [ALUM, 650],
-  [SILV, 950], [TUNG, 3400], [RUST, 1500], [TITN, 1650], [ZINC, 415]];
+  [SILV, 950], [TUNG, 3400], [RUST, 1500], [TITN, 1650], [ZINC, 415],
+  [NICK, 1440], [TIN, 228], [PLAT, 1750], [BISM, 266]];
+// 12/27 다섯째 금속의 녹는점과 녹은 금속 life 번호
+const MELT_OF = new Map([[NICK, [1455, 10]], [TIN, [232, 11]], [PLAT, [1768, 12]], [BISM, [271, 13]]]);
+const QUARTZ_MELT = 1713;        // 석영(이산화규소)이 녹아 굳으면 석영 유리(녹는점이 보통 유리보다 높다)
+export const FUSED_QUARTZ = 1;   // 유리 life 1 = 석영 유리
+const FUSED_QUARTZ_FLOW = 2000;  // 석영 유리는 뚜렷한 녹는점 없이 무르다가 약 2000°C 넘어야 흐른다
+const CERAMIC_MELT = 2072;       // 알루미나 세라믹
 const MOLT_GOLD = 2, MOLT_LEAD = 3, MOLT_ALUM = 4, MOLT_SILV = 5, MOLT_TUNG = 6, MOLT_RUST = 7, MOLT_TITN = 8, MOLT_ZINC = 9;
 const RUST_MELT = 1565;          // 산화철 녹는점
 const ACID_BOIL = 110;           // 묽은 염산은 약 110°C에서 통째로 끓어 날아간다(공비 혼합물)
@@ -355,8 +364,15 @@ function transitionOne(world, i, canIgnite, crust) {
       if (t >= 1500) { g[i] = LAVA; life[i] = 0; } else if (t >= 900) { g[i] = GLAS; life[i] = 0; }
       return;
     case GLAS:
-      if (t >= 1500) { g[i] = LAVA; life[i] = 0; }
+      if (t >= (life[i] === FUSED_QUARTZ ? FUSED_QUARTZ_FLOW : 1500)) { g[i] = LAVA; life[i] = 0; }
       return;
+    case QRTZ: if (t >= QUARTZ_MELT && Math.random() < 0.05) { g[i] = GLAS; life[i] = FUSED_QUARTZ; } return;
+    case CERA: if (t >= CERAMIC_MELT && Math.random() < 0.05) { g[i] = LAVA; life[i] = 0; } return;
+    case NICK: case TIN: case PLAT: case BISM: {
+      const [melt, kind] = MELT_OF.get(g[i]);
+      if (t >= melt) { g[i] = MOLT; life[i] = kind; }
+      return;
+    }
     case METL: // 철은 1538°C에서 녹아 쇳물이 된다
       if (t >= IRON_MELT) { g[i] = MOLT; life[i] = MOLT_IRON; }
       return;
@@ -365,7 +381,7 @@ function transitionOne(world, i, canIgnite, crust) {
       return;
     case MOLT: {
       const [solid, freeze] = MOLT_KINDS[life[i]] ?? MOLT_KINDS[MOLT_IRON];
-      if (t < freeze && Math.random() < MOLT_FREEZE_PROB) { g[i] = solid; life[i] = 0; }
+      if (t < freeze && Math.random() < MOLT_FREEZE_PROB) { g[i] = solid; life[i] = solid === BISM ? BISM_CRYSTAL : 0; }
       return;
     }
     case SNOW:

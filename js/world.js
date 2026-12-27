@@ -49,6 +49,7 @@ export class World {
     this.sparkSalt.fill(0);
     this.sparkWcool.fill(0);
     this.fireFueled.fill(0);
+    this.laserBeams = []; // 레이저 빛줄기 [행, 시작 x, 끝 x] 셋씩(그리기만 함, life.js)
     wakeAll(this);
   }
 

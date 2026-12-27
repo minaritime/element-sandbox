@@ -4,18 +4,7 @@ import {
   EMPTY, WATER, STONE, GLAS, BRCK, METL, HEAT, ICE, SAND, FIRE, WOOD, CLNE, OXYGEN, ALUM,
   FWRK, FLOR, FAN, MAGT, FEPW, CUSO, CUSL, BROM, ACET, CAC2, ALGA, IVY,
 } from './elements.js';
-import { rect, cup, floor } from './preset-kit.js';
-
-/** 닫힌 상자(벽 두께 t). 안쪽은 x0+t..x1-t, y0+t..y1-t. */
-function box(world, x0, y0, x1, y1, v = GLAS, t = 3) {
-  cup(world, x0, y0, x1, y1, v, t);
-  rect(world, x0, y0, x1, y0 + t, v);
-}
-
-/** 꺼지지 않는 불씨(불을 기억한 복제기 버너). (x, y)는 버너 밑동 가운데. */
-function pilot(world, x, y) {
-  rect(world, x - 1, y - 2, x + 2, y, CLNE, { life: FIRE });
-}
+import { rect, cup, floor, box, pilot } from './preset-kit.js';
 
 /** 불꽃놀이: 바닥을 따라 놓인 나무 심지가 차례로 타들어 가며 받침대 위 그릇의 가루를 하나씩 터뜨린다. */
 export function fireworksShow(world) {

@@ -2,17 +2,13 @@
 import {
   EMPTY, WATER, STONE, GLAS, CL2, BRCK, METL,
   BATT, WIRE, HEAT, COOL, HELI, RUST,
-  SUGR, ACID, YEST, SYRP, PERX, AMMO, PROP, NEON, IODN, TUNG, SILV,
+  SUGR, ACID, YEST, SYRP, PERX, AMMO, PROP, NEON, IODN, TUNG, SILV, ARGN, XE,
 } from './elements.js';
-import { rect, cup, line, floor } from './preset-kit.js';
+import { rect, cup, line, floor, box } from './preset-kit.js';
 
-/** 닫힌 상자(벽 두께 t). 안쪽은 x0+t..x1-t, y0+t..y1-t. */
-function box(world, x0, y0, x1, y1, v = GLAS, t = 3) {
-  cup(world, x0, y0, x1, y1, v, t);
-  rect(world, x0, y0, x1, y0 + t, v);
-}
+const SIGN_GASES = [NEON, HELI, ARGN, XE];
 
-/** 네온사인: 배터리의 전기가 관 양 끝의 전극으로 들어가 네온은 주황, 헬륨은 분홍으로 빛난다. */
+/** 네온사인: 배터리의 전기가 관 양 끝의 전극으로 들어가 네온은 주황, 헬륨은 분홍, 아르곤은 보라, 크세논은 파랑으로 빛난다. */
 export function neonSign(world) {
   floor(world);
   rect(world, 20, 50, 44, 260, BATT);
@@ -21,7 +17,7 @@ export function neonSign(world) {
     [80, 175, 270].forEach((x0, col) => {
       const x1 = x0 + 74;
       box(world, x0, y - 5, x1, y + 6);
-      rect(world, x0 + 3, y - 2, x1 - 3, y + 3, (row + col) % 2 ? HELI : NEON);
+      rect(world, x0 + 3, y - 2, x1 - 3, y + 3, SIGN_GASES[(row + col) % SIGN_GASES.length]);
       for (const [rx, ex0, ex1] of [[x0 - 6, x0 - 6, x0 + 3], [x1 + 4, x1 - 3, x1 + 6]]) {
         line(world, rx, y, rx, y + 12, WIRE);       // 전극으로 오르는 선
         line(world, ex0, y, ex1, y, WIRE);

@@ -2,7 +2,7 @@
 import {
   EMPTY, WATER, ASH, FIRE, LAVA, MOLT, SPRK, OXYGEN, GUNP, TNT,
   IS_GAS, IS_GRAV, IS_LIQUID, IGNITE, isAir,
-  FWRK, EMBR, FAN, MAGT, FEPW, ALGA, IVY, FEPW_HELD, FEPW_LIFTED,
+  FWRK, EMBR, FAN, MAGT, FEPW, ALGA, IVY, FEPW_HELD, FEPW_LIFTED, NICK,
 } from './elements.js';
 import { eachNeighbor4 } from './reactions.js';
 import { touches, countAround } from './compounds.js';
@@ -138,6 +138,31 @@ const MAGNET_SAMPLE = 96;
 const CURIE = 310;               // 네오디뮴 자석은 이 온도를 넘으면 자성을 잃는다
 const DEMAGNETIZED = 1;
 
+const NICKEL_CURIE = 358;        // 니켈의 퀴리 온도: 이보다 차가운 니켈은 자석에 붙어 자화된다
+let poleMark = new Uint8Array(0);  // 자석에 닿아 자화된 니켈 칸(자석처럼 철가루를 끈다)
+
+/** 자석에서 이어진(8방향) 니켈 칸을 따라가며 자화된 니켈을 표시하고 목록에 더한다. */
+function magnetizeNickel(world, list) {
+  const { g, temp, w, h } = world;
+  if (poleMark.length !== g.length) poleMark = new Uint8Array(g.length);
+  poleMark.fill(0);
+  if (world.counts[NICK] === 0) return;
+  const queue = list.slice();
+  for (let q = 0; q < queue.length; q++) {
+    const i = queue[q];
+    const x = i % w, y = (i / w) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+      const j = ny * w + nx;
+      if (g[j] !== NICK || poleMark[j] || temp[j] >= NICKEL_CURIE) continue;
+      poleMark[j] = 1;
+      queue.push(j);
+      list.push(j);
+    }
+  }
+}
+
 function magnetCells(world) {
   const { g, life, temp } = world;
   const list = [];
@@ -146,6 +171,7 @@ function magnetCells(world) {
     if (temp[i] >= CURIE) life[i] = DEMAGNETIZED;
     if (life[i] !== DEMAGNETIZED) list.push(i);
   }
+  magnetizeNickel(world, list);
   if (list.length <= MAGNET_SAMPLE) return list;
   const step = list.length / MAGNET_SAMPLE;
   return Array.from({ length: MAGNET_SAMPLE }, (_, k) => list[(k * step) | 0]);
@@ -178,7 +204,7 @@ function pullFiling(world, i, magnets) {
   const x = i % w, y = (i / w) | 0;
   const [m, d] = nearestMagnet(world, x, y, magnets);
   if (m < 0) { life[i] = 0; return; }
-  const stuck = touches8(world, x, y, (j) => g[j] === MAGT || (g[j] === FEPW && life[j] === FEPW_HELD && d <= MAGNET_CHAIN));
+  const stuck = touches8(world, x, y, (j) => g[j] === MAGT || poleMark[j] === 1 || (g[j] === FEPW && life[j] === FEPW_HELD && d <= MAGNET_CHAIN));
   if (stuck) { life[i] = FEPW_HELD; vy[i] = 0; return; }
   life[i] = d <= MAGNET_LIFT ? FEPW_LIFTED : 0; // 가까우면 떨어지지 않고 끌려간다
   if (Math.random() >= 1 - d / (MAGNET_RANGE + 1)) return;
